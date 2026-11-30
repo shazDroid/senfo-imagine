@@ -221,6 +221,8 @@ object Builtins {
         put("duration") { _, a, _ -> val t = n(a, 0).toLong().coerceAtLeast(0); val h = t / 3600; val m = (t % 3600) / 60; val sec = t % 60
             if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec) }
         put("greeting") { _, _, _ -> when (instant(null)!!.hour) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; in 17..21 -> "Good evening"; else -> "Good night" } }
+        // secrets: a placeholder the kernel fills in at request time; the real key never enters app state
+        put("key") { _, a, _ -> "\u27e6key:" + s(a, 0).filter { it.isLetterOrDigit() || it in "_.-" } + "\u27e7" }
         // domain helpers
         put("weatherIcon") { _, a, _ -> weatherIcon(n(a, 0).toInt()) }
         put("weatherText") { _, a, _ -> weatherText(n(a, 0).toInt()) }
