@@ -18,3 +18,7 @@ dependencies {
 }
 
 tasks.test { useJUnitPlatform() }
+
+tasks.withType<Test>().configureEach {
+    systemProperty("senfo.shots", rootProject.file("docs/screenshots").absolutePath)
+}
