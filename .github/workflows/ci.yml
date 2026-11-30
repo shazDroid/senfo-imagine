@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      golden_proxy:
+        description: "Run the live golden suite against this Senfo proxy URL (optional)"
+        required: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proxy:
+    name: Proxy (Node)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: proxy } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: proxy/package-lock.json }
+      - run: npm ci
+      - run: npm test
+
+  core:
+    name: Core, harness, memory, UI screenshots (JVM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Playwright for the game kit test
+        working-directory: tools
+        run: npm ci && npx playwright install --with-deps chromium
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests
+        run: |
+          set -o pipefail
+          ./gradlew -Psenfo.skipAndroid=true :core:test :desktop:test --continue 2>&1 | tee build-log.txt
+        env:
+          SENFO_PROXY_URL: ${{ github.event.inputs.golden_proxy }}
+      - name: Report compile errors
+        if: failure()
+        run: |
+          grep -E '^e: file://' build-log.txt | sed -E 's#^e: file://([^:]+):([0-9]+):([0-9]+) (.*)#::error file=\1,line=\2,col=\3::\4#' | sed "s#$GITHUB_WORKSPACE/##" | head -50 || true
+          grep -E 'FAILED|AssertionFailedError' build-log.txt | head -30 | sed 's/^/::error::/' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-reports
+          path: |
+            core/build/reports/tests
+            desktop/build/reports/tests
+            docs/screenshots
+            core/build/golden-report.txt
+          if-no-files-found: ignore
+
+  android:
+    name: Android app (assemble + unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace 2>&1 | tee build-log.txt
+      - name: Report compile errors
+        if: failure()
+        run: |
+          grep -E '^e: file://' build-log.txt | sed -E 's#^e: file://([^:]+):([0-9]+):([0-9]+) (.*)#::error file=\1,line=\2,col=\3::\4#' | sed "s#$GITHUB_WORKSPACE/##" | head -50 || true
+          grep -E '^(ERROR|error):|What went wrong' -A3 build-log.txt | head -40 | sed 's/^/::error::/' || true
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: senfo-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
