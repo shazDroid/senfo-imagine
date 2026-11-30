@@ -10,3 +10,5 @@ proxy/.env
 *.keystore
 captures/
 .kotlin/
+node_modules/
+.env
