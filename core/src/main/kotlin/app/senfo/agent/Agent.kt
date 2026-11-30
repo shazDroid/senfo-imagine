@@ -98,11 +98,8 @@ class Agent(
             calls++
             tiers += req.tier
             val parser = SulParser(program)
-            var lastEmit = 0L
-            parser.onApplied {
-                val now = clock()
-                if (now - lastEmit > 60) { lastEmit = now; trySend(AgentEvent.Partial(program.copyDeep(), parser.linesApplied)) }
-            }
+            // Every applied line becomes a snapshot; the UI state is conflated, so slow screens just skip frames.
+            parser.onApplied { trySend(AgentEvent.Partial(program.copyDeep(), parser.linesApplied)) }
             val out = StringBuilder()
             var stop = "end_turn"
             try {

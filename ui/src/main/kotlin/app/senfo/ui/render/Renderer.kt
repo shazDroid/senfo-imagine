@@ -44,6 +44,7 @@ fun SenfoAppView(rt: AppRuntime, modifier: Modifier = Modifier, darkOverride: Bo
 fun RenderValue(v: Any?, ctx: RenderCtx, modifier: Modifier = Modifier) {
     when (v) {
         null -> {}
+        app.senfo.sul.Missing -> Shimmer(modifier.fillMaxWidth().height(84.dp)) // not streamed in yet
         is NodeValue -> RenderNode(v, ctx, modifier)
         is List<*> -> Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) { v.forEach { RenderValue(it, ctx) } }
         is Map<*, *> -> KeyValues(v, modifier)
