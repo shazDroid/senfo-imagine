@@ -28,9 +28,10 @@ object Linter {
         val r = LintReport()
         // 1. component names and props
         for ((id, call) in p.nodes.entries.toList()) {
-            p.nodes[id] = fixCall(call, r, "`$id`")
+            val fixed = fixCall(call, r, "`$id`")
+            if (fixed != call) { p.nodes[id] = fixed; if (p.sources.containsKey(id)) p.sources[id] = "$id = " + ExprPrinter.print(fixed) }
         }
-        p.fns.entries.toList().forEach { (k, f) -> p.fns[k] = f.copy(body = fixExpr(f.body, r, "fn $k")) }
+        p.fns.entries.toList().forEach { (k, f) -> val nb = fixExpr(f.body, r, "fn $k"); if (nb != f.body) { p.fns[k] = f.copy(body = nb); if (p.sources.containsKey("fn.$k")) p.sources["fn.$k"] = "fn $k(${f.params.joinToString(", ")}) = " + ExprPrinter.print(nb) } }
 
         // 2. root
         val referenced = HashSet<String>()
@@ -169,6 +170,7 @@ object Linter {
             for (ref in refs) {
                 if (ref in visiting) {
                     p.nodes[id] = removeIdent(call, ref) as Expr.Call
+                    if (p.sources.containsKey(id)) p.sources[id] = "$id = " + ExprPrinter.print(p.nodes.getValue(id))
                     r.fixes += "broke loop $id→$ref"
                 } else if (ref !in done) dfs(ref)
             }
