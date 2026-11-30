@@ -1,0 +1,11 @@
+# match: habit, habit tracker, streak, daily habits, routine
+app "Habits" icon="🔥" color=#FF9F1C
+port out habits: List = habits
+state habits = [{name: "Drink water", icon: "💧", done: false}, {name: "Read 10 pages", icon: "📚", done: false}, {name: "Walk 20 min", icon: "🚶", done: false}]
+state streak = 3
+state newHabit = ""
+root = Column(hero, progress, list, add, gap=14)
+hero = Hero(streak + " day streak", sub="Small steps, every day", icon="🔥")
+progress = Progress(count(habits, h => h.done), max=len(habits), label="Today")
+list = List(habits, item=Card(Row(Icon(it.icon, size=26), Toggle(it.name, bind=it.done))), gap=10)
+add = Row(Input("", bind=newHabit, hint="New habit…"), Button("Add", on=[push(habits, {name: newHabit, icon: "⭐", done: false}), set(newHabit, "")]))

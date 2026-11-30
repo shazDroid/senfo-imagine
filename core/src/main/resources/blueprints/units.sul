@@ -1,0 +1,6 @@
+# match: unit converter, convert, km to miles, celsius, fahrenheit, kg to lbs
+app "Converter" icon="🔁" color=#17C3B2
+state kind = "Length"
+state value = 1
+data table = {Length: [{u: "km", f: 1}, {u: "mile", f: 0.621371}, {u: "m", f: 1000}, {u: "ft", f: 3280.84}], Weight: [{u: "kg", f: 1}, {u: "lb", f: 2.20462}, {u: "g", f: 1000}, {u: "oz", f: 35.274}], Temp: [{u: "°C", f: 1}, {u: "°F", f: 0}]}
+root = Column(Hero("Converter", sub="Type a value, see it everywhere", icon="🔁"), Chips(["Length", "Weight", "Temp"], bind=kind), Input(kind == "Temp" ? "°C" : table[kind][0].u, bind=value, type="number"), List(kind == "Temp" ? [{u: "°F", v: value * 9 / 5 + 32}, {u: "K", v: value + 273.15}] : map(skip(table[kind], 1), r => {u: r.u, v: round(value * r.f, 3)}), item=Card(Row(Text(it.u, style="heading"), Text(it.v, style="title", align="end"), spread=true))), gap=14)

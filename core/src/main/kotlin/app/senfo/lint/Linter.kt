@@ -53,10 +53,10 @@ object Linter {
             jsFunctionNames(p.js).forEach { known += it }
             val undefined = LinkedHashSet<String>()
             val lambdaParams = HashSet<String>()
-            p.nodes.values.forEach { collectLambdaParams(it, lambdaParams) }
-            p.fns.values.forEach { f -> lambdaParams += f.params; collectLambdaParams(f.body, lambdaParams) }
-            (p.nodes.values + p.state.values + p.data.values + p.fns.values.map { it.body } + p.ports.values.mapNotNull { it.source })
-                .forEach { e -> collectIdents(e) { if (it !in known && it !in lambdaParams && it !in Builtins.fns) undefined += it } }
+            val everything = p.nodes.values + p.state.values + p.data.values + p.fns.values.map { it.body } + p.ports.values.mapNotNull { it.source }
+            everything.forEach { collectLambdaParams(it, lambdaParams) }
+            p.fns.values.forEach { f -> lambdaParams += f.params }
+            everything.forEach { e -> collectIdents(e) { if (it !in known && it !in lambdaParams && it !in Builtins.fns) undefined += it } }
             if (undefined.isNotEmpty()) r.errors += "undefined: ${undefined.joinToString(", ")} (define them or remove the reference)"
             val reachable = HashSet<String>()
             p.rootId()?.let { walk(p, it, reachable) }

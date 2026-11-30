@@ -12,7 +12,6 @@ buildscript {
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.21")
         classpath("org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.3.21")
         classpath("org.jetbrains.kotlin:kotlin-serialization:2.3.21")
-        classpath("org.jetbrains.compose:compose-gradle-plugin:1.9.3")
         if (withAndroid) classpath("com.android.tools.build:gradle:8.7.3")
     }
 }

@@ -1,0 +1,5 @@
+# match: water tracker, water intake, hydration, drink water
+app "Water" icon="💧" color=#4FA3FF
+state glasses = 0
+state goal = 8
+root = Column(Hero(glasses + " / " + goal, sub="glasses today", icon="💧"), Ring(glasses, max=goal, center=round(glasses / goal * 100) + "%", label="of daily goal"), Row(Button("Add a glass", on=[inc(glasses), haptic()], icon="🥤", full=true)), Stepper("Daily goal", bind=goal, min=1, max=20), gap=14, align="center")

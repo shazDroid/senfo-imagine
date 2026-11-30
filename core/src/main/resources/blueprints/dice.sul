@@ -1,0 +1,5 @@
+# match: dice, roll dice, random number, coin flip, decide for me
+app "Dice" icon="🎲" color=#FF5C8A
+state roll = 6
+state coin = "Heads"
+root = Column(Hero(["⚀","⚁","⚂","⚃","⚄","⚅"][roll - 1], sub="You rolled " + roll, icon="🎲"), Row(Button("Roll dice", on=[set(roll, random(1, 6)), haptic()], full=true), Button("Flip coin", on=set(coin, pick(["Heads", "Tails"])), style="tonal")), Card(Text("Coin: " + coin, style="title", align="center")), gap=14)

@@ -1,0 +1,4 @@
+# match: math quiz, maths quiz, teach my child math, kids math, addition practice, quiz for kids
+app "Math Quest" icon="🦄" color=#A66CFF kind=lesson
+root = Column(Hero("Math Quest", sub="Let's practise adding!", icon="🦄"), quiz, gap=14)
+quiz = Quiz([{q: "🍎🍎 + 🍎 = ?", options: ["2", "3", "4"], answer: 1, explain: "Two apples and one more make three."}, {q: "4 + 5 = ?", options: ["8", "9", "10"], answer: 1, explain: "Count up 5 from 4: 5, 6, 7, 8, 9."}, {q: "🐶🐶🐶 + 🐶🐶 = ?", options: ["5", "6", "4"], answer: 0, explain: "3 puppies and 2 puppies make 5."}, {q: "10 + 0 = ?", options: ["0", "1", "10"], answer: 2, explain: "Adding zero keeps the number the same."}, {q: "7 + 3 = ?", options: ["10", "11", "9"], answer: 0, explain: "7 and 3 are best friends: they make 10!"}])

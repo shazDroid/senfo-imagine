@@ -1,0 +1,8 @@
+# match: tip calculator, tip, split bill, bill split
+app "Tip & Split" icon="🧾" color=#2ECC71
+state bill = 1200
+state tip = 10
+state people = 2
+data tipAmt = bill * tip / 100
+data each = (bill + tipAmt) / max(1, people)
+root = Column(Hero(money(each, "₹"), sub="each, for " + plural(people, "person", "people"), icon="🧾"), Card(Input("Bill amount", bind=bill, type="number"), Slider("Tip %", bind=tip, min=0, max=30), Stepper("People", bind=people, min=1, max=30)), Row(Stat("Tip", money(tipAmt, "₹"), icon="💚"), Stat("Total", money(bill + tipAmt, "₹"), icon="💰")), gap=14)

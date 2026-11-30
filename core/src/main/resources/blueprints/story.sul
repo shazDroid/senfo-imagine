@@ -1,0 +1,3 @@
+# match: bedtime story, story, tell a story, fairy tale, story for kids
+app "Luna and the Lost Star" icon="🌙" color=#3B3F8F kind=story
+root = Story([{text: "High above the sleepy town, little Luna the moon noticed one star was missing.", art: "🌙✨", bg: "#1B1B3A"}, {text: "She floated past the clouds and asked the wise old owl, \"Have you seen my star?\"", art: "🦉☁️", bg: "#2B2D6E"}, {text: "\"Look where the fireflies dance,\" hooted the owl. And there it was, hiding in the meadow!", art: "✨🌾⭐", bg: "#3B6E5A"}, {text: "Luna lifted the little star home, and the whole sky sparkled. Goodnight!", art: "🌙⭐💫", bg: "#1B1B3A"}])

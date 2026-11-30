@@ -61,7 +61,7 @@ object Catalog {
             "Chart(groupBy(txns,\"cat\",sum=\"amount\"), type=\"donut\", x=\"key\", y=\"sum\")", never = "for 1-2 numbers (use Stat)", tags = "chart graph trend spend spending month history weekly analytics pie plot statistics forecast"),
         c("Table", "data", "cols,headers,max,onRow", "rows × fields, sortable, paged. cols=[\"date\",\"amount\"].",
             "Table(txns, cols=[\"date\",\"cat\",\"amount\"])", never = "for picking one option (use Select/Chips)", tags = "table excel sheet spreadsheet rows records transactions list data ledger"),
-        c("List", "items", "item,empty,onTap,gap", "repeat a template per item; `it` is the item, `index` its position.",
+        c("List", "items", "item,empty,icon,onTap,gap", "repeat a template per item; `it` is the item, `index` its position.",
             "List(todos, item=Row(Toggle(bind=it.done), Text(it.text)), empty=\"Nothing yet\")", tags = "list todo items tasks notes feed", core = true),
         c("Empty", "text", "icon", "friendly empty state.", "Empty(\"No spends yet\", icon=\"🧾\")"),
         // input

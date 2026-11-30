@@ -1,0 +1,11 @@
+# match: todo, to-do, to do, tasks, checklist, shopping list, grocery list
+app "To-do" icon="✅" color=#6C5CE7
+port out tasks: List = todos
+state todos = []
+state draft = ""
+fn add() = if(trim(draft) != "", [push(todos, {text: draft, done: false}), set(draft, ""), haptic()])
+root = Column(hero, entry, list, clearDone, gap=14)
+hero = Hero(count(todos, t => !t.done) + " to do", sub=count(todos, t => t.done) + " done · keep going", icon="📝")
+entry = Row(Input("", bind=draft, hint="Add a task…", onSubmit=add), Button("Add", on=add, icon="➕"))
+list = List(todos, item=Row(Toggle(it.text, bind=it.done)), empty="Nothing yet. Add your first task!", icon="🌱")
+clearDone = Button("Clear done", on=remove(todos, t => t.done), style="ghost", visible=count(todos, t => t.done) > 0)

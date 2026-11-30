@@ -70,7 +70,7 @@ class Evaluator(
 
     fun index(t: Any?, i: Any?): Any? = when (t) {
         is List<*> -> { val n = Values.num(i).toInt(); t.getOrNull(if (n < 0) t.size + n else n) }
-        is Map<*, *> -> t[Values.str(i)]
+        is Map<*, *> -> if (i is Number && !t.containsKey(Values.str(i))) Values.list(t).let { rows -> if (rows.size == 1 && rows[0] === t) null else rows.getOrNull(i.toInt()) } else t[Values.str(i)]
         is String -> { val n = Values.num(i).toInt(); t.getOrNull(if (n < 0) t.length + n else n)?.toString() }
         else -> null
     }
