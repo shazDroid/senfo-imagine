@@ -27,7 +27,7 @@ class AndroidSqlDb(context: Context, name: String = "senfo.db") : SqlDb {
 
     override fun query(sql: String, vararg args: Any?): List<Map<String, Any?>> {
         val factory = SQLiteDatabase.CursorFactory { _, driver, editTable, q -> bind(q, args); SQLiteCursor(driver, editTable, q) }
-        return db.rawQueryWithFactory(factory, sql, null, null).use { c ->
+        return db.rawQueryWithFactory(factory, sql, null, "").use { c ->
             val out = ArrayList<Map<String, Any?>>(c.count)
             while (c.moveToNext()) {
                 val row = LinkedHashMap<String, Any?>()
