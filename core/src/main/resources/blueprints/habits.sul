@@ -1,4 +1,4 @@
-# match: habit, habit tracker, streak, daily habits, routine
+# match: habit, habit tracker, streak, daily habits, routine, habits, habit app
 app "Habits" icon="🔥" color=#FF9F1C
 port out habits: List = habits
 state habits = [{name: "Drink water", icon: "💧", done: false}, {name: "Read 10 pages", icon: "📚", done: false}, {name: "Walk 20 min", icon: "🚶", done: false}]

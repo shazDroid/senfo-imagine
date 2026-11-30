@@ -112,7 +112,9 @@ class Agent(
                         is ModelEvent.Done -> { usage += ev.usage; cost += ev.costCents; stop = ev.stop }
                     }
                 }
-            } catch (e: ModelError) {
+            } catch (e0: Throwable) {
+                if (e0 is kotlinx.coroutines.CancellationException) throw e0
+                val e = e0 as? ModelError ?: ModelError("error", e0.message ?: e0.javaClass.simpleName)
                 parser.finish()
                 val partial = program.takeIf { !it.isEmpty && it.rootId() != null }
                 send(AgentEvent.Failed(e.code, friendly(e), trace("error:${e.code}", usage, calls, repairs, tiers, lint, parts.parts, parts.lessonIds, cost, listOf(e.message ?: "")), partial))

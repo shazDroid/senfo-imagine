@@ -1,4 +1,4 @@
-# match: water tracker, water intake, hydration, drink water
+# match: water tracker, water intake, hydration, drink water, water, water reminder
 app "Water" icon="💧" color=#4FA3FF
 state glasses = 0
 state goal = 8

@@ -1,4 +1,4 @@
-# match: unit converter, convert, km to miles, celsius, fahrenheit, kg to lbs
+# match: unit converter, convert, km to miles, celsius, fahrenheit, kg to lbs, units, unit conversion
 app "Converter" icon="🔁" color=#17C3B2
 state kind = "Length"
 state value = 1

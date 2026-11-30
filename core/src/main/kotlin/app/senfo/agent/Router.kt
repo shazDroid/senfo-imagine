@@ -107,12 +107,12 @@ class Router(private val pack: () -> HarnessPack = { HarnessPack.default }) {
     companion object {
         private val filler = setOf("make", "me", "a", "an", "the", "app", "create", "build", "show", "open", "please", "for", "my", "i", "want", "need", "give", "simple", "quick", "new", "bro", "can", "you", "some", "to", "of", "and", "with", "on", "in", "it", "this", "that", "", "let's", "lets", "track", "tracker", "log", "manage", "keep", "small", "little", "cool", "nice")
         fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}?' ]+"), " ").replace("?", " ? ").replace(Regex("\\s+"), " ").trim()
-        fun containsWord(t: String, k: String): Boolean = if (k == "?") t.contains(" ? ") else t.contains(" ${norm(k)} ")
+        fun containsWord(t: String, k: String): Boolean = if (k == "?") t.contains(" ? ") else norm(k).let { n -> t.contains(" $n ") || t.contains(" ${n}s ") || t.contains(" ${n}es ") }
         fun contentWords(w: List<String>) = w.filter { it !in filler && it != "?" }
         private val qStarts = listOf("what", "why", "how", "who", "when", "where", "which", "is", "are", "does", "do", "can", "should", "explain")
         fun isQuestion(t: String): Boolean {
             val first = t.trim().substringBefore(' ')
-            val looksLikeMaker = Regex(" (make|build|create|app|tracker|game) ").containsMatchIn(t)
+            val looksLikeMaker = Regex(" (make|build|create|app|tracker|game|map|chart|graph|timer|list|calculator|now|live|today) ").containsMatchIn(t)
             return (t.contains(" ? ") || first in qStarts) && !looksLikeMaker
         }
         private fun startsFresh(t: String) = Regex("^ (new|another|start over|make (me )?(a|an) new|create (a|an) new) ").containsMatchIn(t)
