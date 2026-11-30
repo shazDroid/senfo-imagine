@@ -92,6 +92,7 @@ class Agent(
         var lint: LintReport? = null
         val maxRepairs = p.limit("max_repairs", 2)
         val escalateAfter = p.limit("escalate_after_repairs", 1)
+        var applied = 0
 
         while (true) {
             calls++
@@ -121,6 +122,7 @@ class Agent(
                 return@channelFlow
             }
             parser.finish()
+            applied += parser.linesApplied
             if (stop == "refusal") {
                 send(AgentEvent.Failed("refusal", "I can't make that one. Try asking a different way.", trace("refusal", usage, calls, repairs, tiers, lint, parts.parts, parts.lessonIds, cost, emptyList()), null))
                 return@channelFlow
@@ -139,7 +141,7 @@ class Agent(
                 return@channelFlow
             }
             if (repairs >= maxRepairs) {
-                val usable = program.rootId() != null && lint.errors.none { it.startsWith("undefined") }
+                val usable = applied > 0 && program.rootId() != null && lint.errors.none { it.startsWith("undefined") }
                 if (usable) send(AgentEvent.Done(program, trace("ok_with_issues", usage, calls, repairs, tiers, lint, parts.parts, parts.lessonIds, cost, problems), problems))
                 else send(AgentEvent.Failed("invalid", "I couldn't get this app right. Try rephrasing or asking for less at once.", trace("failed", usage, calls, repairs, tiers, lint, parts.parts, parts.lessonIds, cost, problems), program.takeIf { it.rootId() != null }))
                 return@channelFlow

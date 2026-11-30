@@ -1,0 +1,271 @@
+package app.senfo.shell
+
+import app.senfo.agent.*
+import app.senfo.harness.*
+import app.senfo.memory.Memory
+import app.senfo.memory.SavedApp
+import app.senfo.runtime.*
+import app.senfo.sul.Program
+import app.senfo.sul.SulParser
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import java.util.UUID
+
+/** Encrypted key storage (Android Keystore on the phone). Keys never enter prompts or app state. */
+interface SecretVault : SecretResolver {
+    fun put(name: String, key: String)
+    fun remove(name: String)
+    fun names(): List<String>
+}
+
+class MemoryVault : SecretVault {
+    private val m = LinkedHashMap<String, String>()
+    override fun secret(name: String) = m[name]
+    override fun put(name: String, key: String) { m[name] = key }
+    override fun remove(name: String) { m.remove(name) }
+    override fun names() = m.keys.toList()
+}
+
+data class Settings(
+    val proxyUrl: String = "",
+    val appToken: String = "",
+    val deviceId: String = "dev-" + UUID.randomUUID().toString().take(12),
+    val dark: Boolean? = null,
+    val kidMode: Boolean = false,
+) {
+    val configured get() = proxyUrl.startsWith("https://") || proxyUrl.startsWith("http://10.0.2.2") || proxyUrl.startsWith("http://localhost")
+}
+
+sealed interface Gen {
+    data object Idle : Gen
+    data class Working(val ask: String, val status: String, val lines: Int = 0, val intent: Intent? = null) : Gen
+    data class Failed(val ask: String, val message: String, val code: String) : Gen
+}
+
+/** The app on screen. `runtime` is live; `draft` is true while it is still being generated. */
+data class OpenApp(
+    val id: String?,
+    val runtime: AppRuntime,
+    val program: Program,
+    val draft: Boolean = false,
+    val missingKeys: List<String> = emptyList(),
+    val denied: List<String> = emptyList(),
+    val canUndo: Boolean = false,
+)
+
+/**
+ * The whole app in one platform-free object: the shell UI observes it, Android and desktop
+ * only provide the host bridge, the vault, the database and the model client.
+ */
+class Session(
+    val memory: Memory,
+    val lessons: LessonBook,
+    private val host: HostBridge,
+    val vault: SecretVault,
+    private val modelFor: (Settings) -> ModelClient,
+    private val scriptFactory: () -> ScriptEngine? = { null },
+    private val httpFactory: (SecretResolver) -> HttpFetcher? = { s -> OkHttpFetcher(secrets = s) },
+    val scope: CoroutineScope,
+    private val packs: PackStore = PackStore(),
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val _settings = MutableStateFlow(loadSettings())
+    val settings: StateFlow<Settings> = _settings
+    private val _apps = MutableStateFlow(memory.apps())
+    val apps: StateFlow<List<SavedApp>> = _apps
+    private val _open = MutableStateFlow<OpenApp?>(null)
+    val open: StateFlow<OpenApp?> = _open
+    private val _gen = MutableStateFlow<Gen>(Gen.Idle)
+    val gen: StateFlow<Gen> = _gen
+    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val notices: SharedFlow<String> = _notices
+
+    private var agent = makeAgent(_settings.value)
+    private var job: Job? = null
+    private val undo = HashMap<String, ArrayDeque<String>>()
+    /** The last generation, so a quick correction can teach a lesson. */
+    private var lastGen: Pair<String?, Trace>? = null
+    private var lastGenAt = 0L
+    private var saveJob: Job? = null
+
+    private fun makeAgent(s: Settings) = Agent(modelFor(s), pack = { packs.active }, traces = memory.traceSink, clock = clock)
+
+    // ---------- settings ----------
+    private fun loadSettings(): Settings {
+        val d = Settings()
+        return Settings(memory.kv("proxyUrl") ?: d.proxyUrl, memory.kv("appToken") ?: d.appToken,
+            memory.kv("deviceId") ?: d.deviceId.also { memory.kv("deviceId", it) },
+            memory.kv("dark")?.toBooleanStrictOrNull(), memory.kv("kidMode") == "true")
+    }
+
+    fun updateSettings(s: Settings) {
+        memory.kv("proxyUrl", s.proxyUrl.trim()); memory.kv("appToken", s.appToken.trim()); memory.kv("dark", s.dark?.toString()); memory.kv("kidMode", s.kidMode.toString())
+        _settings.value = s.copy(proxyUrl = s.proxyUrl.trim(), appToken = s.appToken.trim())
+        agent = makeAgent(_settings.value)
+    }
+
+    // ---------- asking ----------
+    fun ask(text0: String) {
+        val text = text0.trim().take(2000)
+        if (text.isEmpty()) return
+        job?.cancel()
+        val current = _open.value?.takeIf { !it.draft }
+        val openProgram = current?.program
+        memory.log("ask", current?.id, mapOf("text" to text.take(300)))
+        val kid = _settings.value.kidMode
+        val ask = if (kid) "$text (for a child: simple words, big buttons, no external links)" else text
+        val saved = memory.appRefs()
+        val pre = agent.router.route(ask, openProgram, saved)
+        if (pre.intent != Intent.INSTANT && !_settings.value.configured) {
+            _gen.value = Gen.Failed(text, "Add your Senfo server in Settings to make new apps. The ready-made ones work offline.", "not_configured")
+            return
+        }
+        _gen.value = Gen.Working(text, statusFor(pre), 0, pre.intent)
+        job = scope.launch {
+            val before = current?.let { it.id to it.program.copyDeep() }
+            var route: Route? = null
+            agent.run(ask, openProgram, saved, MemoryContextImpl(memory, lessons)).collect { ev ->
+                when (ev) {
+                    is AgentEvent.Routed -> route = ev.route
+                    is AgentEvent.Status -> (_gen.value as? Gen.Working)?.let { _gen.value = it.copy(status = ev.text) }
+                    is AgentEvent.Partial -> {
+                        (_gen.value as? Gen.Working)?.let { _gen.value = it.copy(lines = ev.lines, status = if (ev.lines > 0) "Building" else it.status) }
+                        if (ev.program.rootId() != null || ev.program.game != null) showDraft(ev.program, route, current)
+                    }
+                    is AgentEvent.Done -> finish(text, ev, route, current, before)
+                    is AgentEvent.Failed -> {
+                        _gen.value = Gen.Failed(text, ev.message, ev.code)
+                        // Put back what was on screen before.
+                        if (current != null) { current.runtime.update(current.program); _open.value = current }
+                        else if (ev.partial != null) showDraft(ev.partial, route, null) else _open.value = null
+                        lastGen?.let { (_, t) -> lessons.record(t.lessonIds, win = false) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun statusFor(r: Route) = when (r.intent) {
+        Intent.INSTANT -> "Opening"
+        Intent.EDIT -> "Changing your app"
+        Intent.GAME -> "Making your game"
+        Intent.LESSON -> "Preparing your lesson"
+        Intent.COMBINE -> "Connecting your apps"
+        Intent.QUESTION -> "Finding the answer"
+        Intent.NEW -> if (r.blueprint != null) "Starting from ${r.blueprint.name}" else "Designing your app"
+    }
+
+    private fun showDraft(p: Program, route: Route?, current: OpenApp?) {
+        val o = _open.value
+        if (current != null && route?.intent == Intent.EDIT) {
+            current.runtime.update(p); _open.value = current.copy(program = p, draft = false)
+            return
+        }
+        if (o != null && o.draft) { o.runtime.update(p); _open.value = o.copy(program = p) }
+        else _open.value = OpenApp(null, runtime(p, null), p, draft = true)
+    }
+
+    private suspend fun finish(text: String, ev: AgentEvent.Done, route: Route?, current: OpenApp?, before: Pair<String?, Program>?) {
+        val p = ev.program
+        val isEdit = route?.intent == Intent.EDIT && current != null
+        val id = memory.saveApp(p, text, id = if (isEdit) current!!.id else null, state = if (isEdit) current!!.runtime.snapshot() else null)
+        if (isEdit && before != null) undo.getOrPut(id) { ArrayDeque() }.apply { addLast(app.senfo.sul.SulPrinter.print(before.second)); while (size > 20) removeFirst() }
+        // Learning: a quick correction right after a new app is a signal the first try missed something.
+        val prev = lastGen
+        if (isEdit && prev != null && prev.first == id && clock() - lastGenAt < 3 * 60_000 && prev.second.intent != Intent.EDIT) {
+            lessons.record(prev.second.lessonIds, win = false)
+            scope.launch { runCatching { Reflector(modelFor(_settings.value), lessons).reflect(prev.second, text) } }
+        } else if (ev.trace.repairs > 0 && !isEdit) {
+            scope.launch { runCatching { Reflector(modelFor(_settings.value), lessons).reflect(ev.trace, null) } }
+        }
+        lastGen = id to ev.trace; lastGenAt = clock()
+        val rt = if (isEdit) current!!.runtime.also { it.update(p) } else (_open.value?.takeIf { it.draft }?.runtime?.also { it.update(p) } ?: runtime(p, null))
+        if (!isEdit) _open.value?.takeIf { it.draft && it.runtime !== rt }?.runtime?.close()
+        val (missing, denied) = gate(p)
+        _open.value = OpenApp(id, rt, p, draft = false, missingKeys = missing, denied = denied, canUndo = undo[id]?.isNotEmpty() == true)
+        wireSaving(id, rt)
+        _gen.value = Gen.Idle
+        refreshApps()
+        if (ev.warnings.isNotEmpty()) _notices.tryEmit("Made it, with a few rough edges")
+    }
+
+    // ---------- opening apps ----------
+    fun openApp(id: String) {
+        val a = memory.app(id) ?: return
+        _open.value?.runtime?.close()
+        val p = SulParser.parse(a.source).program
+        val rt = runtime(p, a.state)
+        memory.touch(id)
+        _open.value = OpenApp(id, rt, p, canUndo = undo[id]?.isNotEmpty() == true)
+        wireSaving(id, rt)
+        scope.launch { val (m, d) = gate(p); _open.value = _open.value?.takeIf { it.id == id }?.copy(missingKeys = m, denied = d) }
+        refreshApps()
+    }
+
+    fun close() {
+        val o = _open.value ?: return
+        // Leaving a fresh app without correcting it counts as a win for the lessons it used.
+        lastGen?.let { (id, t) -> if (id == o.id && clock() - lastGenAt < 30 * 60_000) { lessons.record(t.lessonIds, win = true); o.id?.let { memory.markKept(it) }; memory.setTraceOutcome(t.id, "kept"); lastGen = null } }
+        o.id?.let { memory.saveState(it, o.runtime.snapshot()) }
+        o.runtime.close()
+        job?.cancel()
+        _open.value = null
+        _gen.value = Gen.Idle
+        refreshApps()
+    }
+
+    fun undoLast() {
+        val o = _open.value ?: return
+        val id = o.id ?: return
+        val src = undo[id]?.removeLastOrNull() ?: return
+        val p = SulParser.parse(src).program
+        o.runtime.update(p)
+        memory.saveApp(p, "undo", id = id, state = o.runtime.snapshot())
+        lastGen?.let { (gid, t) -> if (gid == id) { lessons.record(t.lessonIds, win = false); memory.setTraceOutcome(t.id, "undone") } }
+        _open.value = o.copy(program = p, canUndo = undo[id]?.isNotEmpty() == true)
+        refreshApps()
+    }
+
+    fun delete(id: String) { if (_open.value?.id == id) close(); memory.deleteApp(id); refreshApps() }
+    fun pin(id: String, on: Boolean) { memory.pin(id, on); refreshApps() }
+    fun dismissError() { _gen.value = Gen.Idle }
+    fun cancel() { job?.cancel(); _gen.value = Gen.Idle; _open.value?.takeIf { it.draft }?.let { it.runtime.close(); _open.value = null } }
+
+    // ---------- keys and permissions ----------
+    fun saveKey(service: String, key: String): Boolean {
+        if (!KeyGuides.looksValid(service, key)) return false
+        vault.put(service, key.trim())
+        memory.log("key_saved", _open.value?.id, mapOf("service" to service))
+        _open.value?.let { o -> o.runtime.update(o.program); _open.value = o.copy(missingKeys = o.missingKeys - service) }
+        return true
+    }
+
+    /** Asks for every capability the app declared. Returns (missing keys, denied capabilities). */
+    private suspend fun gate(p: Program): Pair<List<String>, List<String>> {
+        val missing = p.needs.filter { it.startsWith("key:") }.map { it.removePrefix("key:") }.filter { vault.secret(it) == null }
+        val denied = p.needs.filter { it == "camera" || it == "location" || it == "mic" || it.startsWith("sensor:") }
+            .filterNot { cap -> runCatching { host.request(cap, "${p.meta.title ?: "This app"} uses your ${cap.removePrefix("sensor:")}") }.getOrDefault(false) }
+        return missing to denied
+    }
+
+    private fun runtime(p: Program, saved: Map<String, Any?>?): AppRuntime =
+        AppRuntime(p, host, memory.datasets, httpFactory(vault), scriptFactory(), memory.ports, CoroutineScope(SupervisorJob() + Dispatchers.Default)).also { it.start(saved) }
+
+    private fun wireSaving(id: String, rt: AppRuntime) {
+        rt.onStateChanged = { st ->
+            saveJob?.cancel()
+            saveJob = scope.launch { delay(400); memory.saveState(id, st) }
+        }
+    }
+
+    private fun refreshApps() { _apps.value = memory.apps() }
+
+    // ---------- what Senfo learned ----------
+    fun lessonsForScreen() = lessons.all().filter { it.status in setOf("trial", "active", "pending") }
+    fun undoLesson(id: String) = lessons.undo(id)
+    fun approveLesson(id: String) = lessons.approve(id)
+    fun factsForScreen() = memory.facts()
+    fun forgetFact(id: Long) = memory.forget(id)
+    fun runNightly() = Nightly(memory, lessons).run()
+    fun recentTraces(n: Int = 30) = memory.traces(n)
+}
