@@ -35,10 +35,17 @@ data class ModelKeys(val anthropic: String?, val openrouter: String?) {
 
 /** Model per tier, for each provider. Same defaults as the proxy. */
 object ModelTiers {
-    val anthropic = mapOf("fast" to "claude-haiku-5-5", "standard" to "claude-sonnet-5-5", "power" to "claude-opus-5-5")
-    val openrouter = mapOf("fast" to "anthropic/claude-haiku-5.5", "standard" to "anthropic/claude-sonnet-5.5", "power" to "anthropic/claude-opus-5.5")
+    val anthropic = mapOf("fast" to "claude-haiku-5-5", "standard" to "claude-sonnet-5-5", "power" to "claude-sonnet-5-5")
+    val openrouter = mapOf("fast" to "anthropic/claude-haiku-5.5", "standard" to "anthropic/claude-sonnet-5.5", "power" to "anthropic/claude-sonnet-5.5")
     fun anthropic(tier: String) = anthropic[tier] ?: anthropic.getValue("standard")
     fun openrouter(tier: String) = openrouter[tier] ?: openrouter.getValue("standard")
+
+    /** Cents per million tokens: input, output, cache read. Cache writes bill at 1.25x input. */
+    private val prices = mapOf("fast" to Triple(10.0, 50.0, 1.0), "standard" to Triple(200.0, 1000.0, 10.0), "power" to Triple(200.0, 1000.0, 10.0))
+    fun costCents(tier: String, u: Usage): Double {
+        val (pin, pout, pread) = prices[tier] ?: prices.getValue("standard")
+        return ((u.input + u.cacheWrite * 1.25) * pin + u.cacheRead * pread + u.output * pout) / 1_000_000
+    }
 }
 
 /**
@@ -116,7 +123,8 @@ class DirectModelClient(
         } catch (e: Exception) {
             throw ModelError("network", "Could not reach Anthropic: ${e.message ?: e::class.simpleName}", retryable = true)
         }
-        emit(ModelEvent.Done(served, if (stop == "max_tokens") "max_tokens" else stop, Usage(input.toInt(), output.toInt(), cacheRead.toInt(), cacheWrite.toInt())))
+        val usage = Usage(input.toInt(), output.toInt(), cacheRead.toInt(), cacheWrite.toInt())
+        emit(ModelEvent.Done(served, if (stop == "max_tokens") "max_tokens" else stop, usage, ModelTiers.costCents(req.tier, usage)))
     }
 
     private suspend fun streamOpenRouter(req: ModelRequest, emit: suspend (ModelEvent) -> Unit) {
@@ -160,7 +168,7 @@ class DirectModelClient(
                         cacheRead = u["prompt_tokens_details"]?.jsonObject?.get("cached_tokens")?.jsonPrimitive?.intOrNull ?: 0)
                 }
             }
-            emit(ModelEvent.Done(model, stop, usage))
+            emit(ModelEvent.Done(model, stop, usage, ModelTiers.costCents(req.tier, usage)))
         }
     }
 

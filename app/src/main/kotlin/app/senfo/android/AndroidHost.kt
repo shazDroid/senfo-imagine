@@ -124,7 +124,8 @@ class AndroidHost(private val ctx: Context) : HostBridge {
 
     override fun ask(prompt: String) { main.post { onAsk(prompt) } }
 
-    override fun notify(title: String, text: String, delaySeconds: Long) {
+    override fun notify(title: String, text: String, delaySeconds: Long, everySeconds: Long) {
+        if (everySeconds > 0) { Reminders.schedule(ctx, title, text, delaySeconds.coerceAtLeast(60), everySeconds); return }
         if (delaySeconds <= 0) { NotifyReceiver.show(ctx, notifyIds.incrementAndGet(), title, text); return }
         val i = Intent(ctx, NotifyReceiver::class.java).putExtra("title", title).putExtra("text", text).putExtra("id", notifyIds.incrementAndGet())
         val pi = PendingIntent.getBroadcast(ctx, i.getIntExtra("id", 0), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -132,6 +133,8 @@ class AndroidHost(private val ctx: Context) : HostBridge {
         // Inexact alarm: no special permission needed; Android may shift it by a few minutes to save battery.
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delaySeconds * 1000, pi)
     }
+
+    override fun stopNotify(title: String) = Reminders.cancel(ctx, title)
 
     // ---------- permissions ----------
     private fun permissionsFor(cap: String): List<String> = when {
@@ -263,6 +266,49 @@ class AndroidHost(private val ctx: Context) : HostBridge {
     }
 }
 
+/**
+ * Repeating reminders ("drink water every 2 hours"). One per title, so asking again replaces it instead of
+ * doubling up. Kept in a small prefs file so they come back after a reboot. Inexact on purpose: no exact-alarm
+ * permission, and Android batches them to save battery (at least every 15 minutes).
+ */
+object Reminders {
+    private const val PREFS = "senfo-reminders"
+
+    private fun id(title: String) = 0x5E000000 or (title.trim().lowercase().hashCode() and 0x00FFFFFF)
+
+    private fun intent(ctx: Context, title: String, text: String) =
+        PendingIntent.getBroadcast(ctx, id(title), Intent(ctx, NotifyReceiver::class.java).putExtra("title", title).putExtra("text", text).putExtra("id", id(title)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    fun schedule(ctx: Context, title: String, text: String, firstSeconds: Long, everySeconds: Long) {
+        val every = everySeconds.coerceAtLeast(15 * 60L) * 1000
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.setInexactRepeating(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + firstSeconds * 1000, every, intent(ctx, title, text))
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(title, "$every\u0000$text").apply()
+    }
+
+    fun cancel(ctx: Context, title: String) {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val text = prefs.getString(title, null)?.substringAfter('\u0000') ?: ""
+        (ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(intent(ctx, title, text))
+        prefs.edit().remove(title).apply()
+    }
+
+    /** After a reboot every alarm is gone; put the saved ones back. */
+    fun restore(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all.forEach { (title, v) ->
+            val (every, text) = (v as? String)?.split('\u0000', limit = 2)?.takeIf { it.size == 2 } ?: return@forEach
+            schedule(ctx, title, text, (every.toLongOrNull() ?: return@forEach) / 1000, every.toLong() / 1000)
+        }
+    }
+}
+
+class BootReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Reminders.restore(context)
+    }
+}
+
 class NotifyReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         show(context, intent.getIntExtra("id", 1), intent.getStringExtra("title") ?: "Senfo", intent.getStringExtra("text") ?: "")
@@ -272,7 +318,7 @@ class NotifyReceiver : android.content.BroadcastReceiver() {
         fun show(ctx: Context, id: Int, title: String, text: String) {
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            val n = NotificationCompat.Builder(ctx, AndroidHost.CHANNEL).setSmallIcon(android.R.drawable.star_on)
+            val n = NotificationCompat.Builder(ctx, AndroidHost.CHANNEL).setSmallIcon(app.senfo.R.drawable.ic_notify)
                 .setContentTitle(title.take(80)).setContentText(text.take(200)).setAutoCancel(true).setContentIntent(open).build()
             ctx.getSystemService(NotificationManager::class.java).notify(id, n)
         }

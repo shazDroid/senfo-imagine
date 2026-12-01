@@ -39,7 +39,8 @@ class ModelPluginWriter(private val model: ModelClient, private val tier: String
             - 2 to 6 tests. Each names the action, its args, the bridge calls it must queue in order, and the return value when it matters.
             - Reuse: if an INSTALLED PLUGIN already does this, keep its id and bump version instead of writing a new one.
             - If the ability is started by asking (like "talk to me"), export start(request). If it should react to Senfo's
-              results (a voice reading answers aloud), export reply(text). Senfo calls these by name.
+              results (a voice reading answers aloud), export reply(text). If it can say or do one thing on demand
+              ("say hello", "read this out"), export say(text). Senfo calls these by name.
             - Keep it small: under 120 lines of JS.
         """.trimIndent()
     }

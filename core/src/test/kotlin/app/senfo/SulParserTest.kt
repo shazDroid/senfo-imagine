@@ -98,4 +98,20 @@ class SulParserTest {
         assertEquals("Number", p.program.ports["budget"]!!.type)
         assertNull(p.program.ports["budget"]!!.source)
     }
+
+    @Test fun wrappedStatementsAreJoined() {
+        // seen from a real model: one Card call spread over six lines
+        val src = "app \"Sky\"\nroot = Column(card)\ncard = Card(\n  Text(\"Sunlight (all colours) scatters\"),\n  Text(\"Blue scatters more\"),\n  title=\"The short answer\", gap=10)\nfoot = Text(\"done\")"
+        val p = SulParser.parse(src)
+        assertTrue(p.issues.isEmpty(), p.issues.toString())
+        assertTrue(p.program.sources["card"]!!.contains("Blue scatters more"))
+        assertNotNull(p.program.nodes["foot"])
+    }
+
+    @Test fun unclosedLineDoesNotSwallowTheNextStatement() {
+        val p = SulParser.parse("app \"X\"\nroot = Column(a\nb = Text(\"hi\")\nstate n = 1")
+        assertNotNull(p.program.nodes["b"])
+        assertEquals(1, p.issues.size, p.issues.toString())
+        assertTrue("n" in p.program.state)
+    }
 }

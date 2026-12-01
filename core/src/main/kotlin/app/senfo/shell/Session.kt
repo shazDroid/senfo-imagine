@@ -315,6 +315,10 @@ class Session(
      */
     private fun selfUpgrade(text: String): Boolean {
         val pl = plugins ?: return false
+        UpgradeIntent.direct(text, pl.installed())?.let { (p, words) ->
+            scope.launch { runPlugin(p.id, "say", listOf(words)) }
+            return true
+        }
         UpgradeIntent.match(text, pl.installed())?.let { p ->
             scope.launch { runPlugin(p.id, "start", listOf(text)) }
             return true
@@ -414,8 +418,8 @@ class Session(
     /** Asks for every capability the app declared. Returns (missing keys, denied capabilities). */
     private suspend fun gate(p: Program): Pair<List<String>, List<String>> {
         val missing = p.needs.filter { it.startsWith("key:") }.map { it.removePrefix("key:") }.filter { vault.secret(it) == null }
-        val denied = p.needs.filter { it == "camera" || it == "location" || it == "mic" || it.startsWith("sensor:") }
-            .filterNot { cap -> runCatching { host.request(cap, "${p.meta.title ?: "This app"} uses your ${cap.removePrefix("sensor:")}") }.getOrDefault(false) }
+        val denied = p.needs.filter { it == "camera" || it == "location" || it == "mic" || it == "notifications" || it.startsWith("sensor:") }
+            .filterNot { cap -> runCatching { host.request(cap, if (cap == "notifications") "${p.meta.title ?: "This app"} sends you reminders" else "${p.meta.title ?: "This app"} uses your ${cap.removePrefix("sensor:")}") }.getOrDefault(false) }
         return missing to denied
     }
 

@@ -38,7 +38,10 @@ class QuickJsEngine(private val timeoutMs: Long = 800, private val memoryBytes: 
         val res = Values.parseJson(json) as? Map<*, *> ?: throw ScriptError("logic returned nothing")
         res["e"]?.let { throw ScriptError(Values.str(it)) }
         @Suppress("UNCHECKED_CAST")
-        return ScriptResult(res["s"] as? Map<String, Any?>, (res["fx"] as? List<*>)?.mapNotNull { it as? List<Any?> } ?: emptyList(), res["r"])
+        val later = (res["later"] as? Map<*, *>)?.let { l ->
+            ScriptResult.Later(Values.num(l["ms"]).toLong(), l["s"] as? Map<String, Any?>, (l["fx"] as? List<*>)?.mapNotNull { it as? List<Any?> } ?: emptyList())
+        }
+        return ScriptResult(res["s"] as? Map<String, Any?>, (res["fx"] as? List<*>)?.mapNotNull { it as? List<Any?> } ?: emptyList(), res["r"], later)
     }
 
     private fun resetThread() {

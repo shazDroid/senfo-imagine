@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.work.*
 import app.senfo.BuildConfig
 import app.senfo.agent.ProxyModelClient
+import app.senfo.harness.CrashLog
 import app.senfo.harness.DbBackups
 import app.senfo.harness.LessonBook
 import app.senfo.harness.Rescue
@@ -12,7 +13,9 @@ import app.senfo.memory.Memory
 import app.senfo.runtime.OkHttpFetcher
 import app.senfo.runtime.QuickJsEngine
 import app.senfo.shell.Session
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.plus
 import java.util.concurrent.TimeUnit
 
 /** Wires the platform-free [Session] to Android: SQLite, Keystore, sensors, QuickJS, the proxy. */
@@ -20,11 +23,15 @@ class SenfoApp : Application() {
     lateinit var host: AndroidHost; private set
     lateinit var session: Session; private set
     lateinit var platformUi: AndroidPlatformUi; private set
+    lateinit var crashes: CrashLog; private set
 
     override fun onCreate() {
         super.onCreate()
         // Rescue harness first: it lives in its own file and works even when everything else is broken.
         val rescue = Rescue(filesDir)
+        crashes = CrashLog(filesDir)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e -> crashes.record(e, "thread:${t.name}"); previous?.uncaughtException(t, e) }
         checkDatabase()
         val db = AndroidSqlDb(this)
         val memory = Memory(db)
@@ -40,7 +47,8 @@ class SenfoApp : Application() {
             modelFor = { s -> ProxyModelClient(s.proxyUrl, s.deviceId, s.appToken.ifBlank { null }) },
             scriptFactory = { QuickJsEngine() },
             httpFactory = { secrets -> OkHttpFetcher(secrets = secrets) },
-            scope = MainScope(),
+            // A failure inside one background job must never take the whole app down: log it and carry on.
+            scope = MainScope() + CoroutineExceptionHandler { _, e -> crashes.record(e, "coroutine") },
             rescue = rescue,
         )
         if (session.settings.value.proxyUrl.isBlank() && BuildConfig.DEFAULT_PROXY.isNotBlank()) {

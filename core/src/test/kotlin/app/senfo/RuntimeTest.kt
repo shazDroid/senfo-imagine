@@ -90,6 +90,40 @@ class RuntimeTest {
         engine.close()
     }
 
+    @Test fun setTimeoutWorksLikeAMemoryGame() = runBlocking {
+        // a real model wrote this: show both cards, then flip them back after 700 ms
+        val engine = QuickJsEngine()
+        val r = rt("""
+            state cards = [{e: "a", open: false}, {e: "b", open: false}]
+            state lock = false
+            js
+            function flip(i){ var c = state.cards; c[i].open = true; if (i === 1) { state.lock = true; setTimeout(function(){ c[0].open = false; c[1].open = false; state.lock = false; state.cards = c.slice(); }, 300); } state.cards = c.slice(); }
+            end
+        """.trimIndent(), script = engine)
+        r.act("flip(0)"); waitFor { (r.state["cards"] as List<*>).let { (it[0] as Map<*, *>)["open"] == true } }
+        r.act("flip(1)"); waitFor { r.state["lock"] == true }
+        assertEquals(true, ((r.state["cards"] as List<*>)[1] as Map<*, *>)["open"], "both cards visible first")
+        waitFor { r.state["lock"] == false }
+        assertEquals(false, ((r.state["cards"] as List<*>)[1] as Map<*, *>)["open"], "then flipped back")
+        engine.close()
+    }
+
+    @Test fun repeatingRemindersAndTheirPermission() {
+        // "remind me to drink water every 2 hrs": a live model wrote a one-shot notify; now it can repeat
+        val calls = mutableListOf<String>()
+        val host = object : HostBridge {
+            override fun notify(title: String, text: String, delaySeconds: Long, everySeconds: Long) { calls += "$title/$delaySeconds/$everySeconds" }
+            override fun stopNotify(title: String) { calls += "stop $title" }
+        }
+        val src = "app \"Water\"\nroot = Column(Button(\"Remind\", on=notify(\"Drink water\", every=7200)), Button(\"Stop\", on=stopNotify(\"Drink water\")))"
+        val p = SulParser.parse(src).program
+        app.senfo.lint.Linter.lint(p)
+        assertTrue("notifications" in p.needs, "notify asks for the notification permission (Android 13+)")
+        val r = AppRuntime(p, host = host, scope = CoroutineScope(Dispatchers.Unconfined)).also { it.start() }
+        r.act("notify(\"Drink water\", every=7200)"); r.act("stopNotify(\"Drink water\")")
+        assertEquals(listOf("Drink water/7200/7200", "stop Drink water"), calls)
+    }
+
     @Test fun endlessLoopIsStopped() = runBlocking {
         val engine = QuickJsEngine(timeoutMs = 800)
         val t0 = System.currentTimeMillis()

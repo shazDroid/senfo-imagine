@@ -88,6 +88,8 @@ class Agent(
         var cost = 0.0
         var calls = 0
         var repairs = 0
+        // Why each repair happened, kept on the trace so the cost of a repair can be traced to its cause.
+        val repairWhy = ArrayList<String>()
         val tiers = ArrayList<String>()
         var lint: LintReport? = null
         val maxRepairs = p.limit("max_repairs", 2)
@@ -134,7 +136,7 @@ class Agent(
             }
             send(AgentEvent.Partial(program.copyDeep(), parser.linesApplied))
             if (problems.isEmpty()) {
-                send(AgentEvent.Done(program, trace(if (repairs == 0) "ok" else "ok_after_repair", usage, calls, repairs, tiers, lint, parts.parts, parts.lessonIds, cost, emptyList()), lint.warnings))
+                send(AgentEvent.Done(program, trace(if (repairs == 0) "ok" else "ok_after_repair", usage, calls, repairs, tiers, lint, parts.parts, parts.lessonIds, cost, repairWhy), lint.warnings))
                 return@channelFlow
             }
             if (repairs >= maxRepairs) {
@@ -144,6 +146,7 @@ class Agent(
                 return@channelFlow
             }
             repairs++
+            repairWhy += problems.map { it.take(200) }
             send(AgentEvent.Status("Fixing a few things…"))
             val nextTier = if (repairs > escalateAfter) up(req.tier) else req.tier
             req = prompts.repair(req, out.toString(), problems.joinToString("\n"), nextTier)

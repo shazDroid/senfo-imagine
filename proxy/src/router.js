@@ -26,10 +26,10 @@ export async function* route(cfg, providers, req) {
 }
 
 export function costCents(cfg, tier, usage) {
-  const [pin, pout] = cfg.prices[tier] || cfg.prices.standard;
-  // Cache reads are billed far below normal input; estimate at 10%.
-  const input = usage.input + usage.cacheWrite * 1.25 + usage.cacheRead * 0.1;
-  return (input * pin + usage.output * pout) / 1_000_000;
+  const [pin, pout, pread] = cfg.prices[tier] || cfg.prices.standard;
+  // Cache writes bill at 1.25x input; reads at the model's cache-read price (10% of input if not given).
+  const read = pread ?? pin * 0.1;
+  return ((usage.input + usage.cacheWrite * 1.25) * pin + usage.cacheRead * read + usage.output * pout) / 1_000_000;
 }
 
 export class Budget {

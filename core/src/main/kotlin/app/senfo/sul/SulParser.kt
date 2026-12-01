@@ -52,6 +52,7 @@ class SulParser(val program: Program = Program()) {
 
     fun finish(): Program {
         if (buf.isNotEmpty()) { val l = buf.toString(); buf.clear(); line(l) }
+        flushPending()
         if (block != null) closeBlock()
         return program
     }
@@ -66,6 +67,48 @@ class SulParser(val program: Program = Program()) {
         val line = raw.trim()
         if (line.startsWith("```")) { fence = !fence; return } // tolerate markdown fences
         if (line.isEmpty() || line.startsWith("# ") || line == "#" || line.startsWith("//")) return
+        // Models sometimes wrap one statement over several lines: `card = Card(` … `)`. Join until the brackets close.
+        if (pending.isNotEmpty()) {
+            if (startsStatement(line) || pendingLines >= MAX_JOIN) flushPending()
+            else {
+                pending.append(' ').append(line); pendingLines++
+                if (openBrackets(pending) <= 0) flushPending()
+                return
+            }
+        }
+        if (openBrackets(line) > 0) { pending.append(line); pendingLines = 1; pendingLineNo = lineNo; return }
+        applySafely(line)
+    }
+
+    private val pending = StringBuilder()
+    private var pendingLines = 0
+    private var pendingLineNo = 0
+
+    private fun flushPending() {
+        if (pending.isEmpty()) return
+        val l = pending.toString(); pending.clear(); pendingLines = 0
+        val keep = lineNo; lineNo = pendingLineNo
+        applySafely(l)
+        lineNo = keep
+    }
+
+    private val keywordStart = Regex("""^(state|data|fn|need|port|app|del)\s""")
+    private val nodeStart = Regex("""^[a-z_][\w]*\s+=\s+[A-Z]\w*\(""")
+    private fun startsStatement(line: String) = keywordStart.containsMatchIn(line) || line == "js" || line == "game" || nodeStart.containsMatchIn(line)
+
+    /** Opening minus closing brackets outside string literals. */
+    private fun openBrackets(s: CharSequence): Int {
+        var n = 0; var inStr = false; var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (inStr) { if (c == '\\') i++ else if (c == '"') inStr = false }
+            else when (c) { '"' -> inStr = true; '(', '[', '{' -> n++; ')', ']', '}' -> n-- }
+            i++
+        }
+        return n
+    }
+
+    private fun applySafely(line: String) {
         try {
             apply(line)
         } catch (e: SulSyntaxError) {
@@ -212,6 +255,7 @@ class SulParser(val program: Program = Program()) {
     }
 
     companion object {
+        const val MAX_JOIN = 40
         fun parse(src: String, into: Program = Program()): SulParser = SulParser(into).apply { feed(src); finish() }
     }
 }

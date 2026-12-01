@@ -275,9 +275,21 @@ class AppRuntime(
                 val r = eng.call(src, fn, args, snap)
                 r.state?.let { s -> synchronized(lock) { s.forEach { (k, v) -> if (k in program.state) state[k] = Values.normalize(v) } } }
                 r.effects.forEach { effect(it) }
+                r.later?.let { l -> scope.launch { applyLater(r.state, l) } }
             } catch (e: Exception) { reportError(e.message ?: "logic error") } finally { jsMutex.unlock() }
             changed()
         }
+    }
+
+    /** After the delay, apply only what the timers changed, so taps made meanwhile are kept. */
+    private suspend fun applyLater(before: Map<String, Any?>?, l: ScriptResult.Later) {
+        kotlinx.coroutines.delay(l.ms)
+        jsMutex.lock()
+        try {
+            l.state?.let { s -> synchronized(lock) { s.forEach { (k, v) -> if (k in program.state && v != before?.get(k)) state[k] = Values.normalize(v) } } }
+            l.effects.forEach { effect(it) }
+        } finally { jsMutex.unlock() }
+        changed()
     }
 
     private fun effect(fx: List<Any?>) {
@@ -332,7 +344,9 @@ class AppRuntime(
             "copy" -> host.copy(Values.str(arg(0)))
             "share" -> host.share(Values.str(arg(0)))
             "ask" -> host.ask(Values.str(arg(0)))
-            "notify" -> host.notify(Values.str(arg(0)), Values.str(arg(1)), Values.num(named("after") ?: arg(2)).toLong())
+            "notify" -> { val every = named("every")?.let { Values.num(it).toLong() } ?: 0L
+                host.notify(Values.str(arg(0)), Values.str(arg(1)), (named("after")?.let { Values.num(it) } ?: arg(2)?.let { Values.num(it) } ?: if (every > 0) every.toDouble() else 0.0).toLong(), every) }
+            "stopNotify", "cancelNotify" -> host.stopNotify(Values.str(arg(0)))
             "refresh", "reload" -> refresh(c.args.getOrNull(0)?.let { (it as? Expr.Ident)?.name ?: Values.str(ev.eval(it)) })
             "after", "delay" -> { val secs = Values.num(arg(0)); val act = c.args.getOrNull(1) ?: return
                 scope.launch { delay((secs * 1000).toLong().coerceIn(0, 3_600_000)); fire(act, locals) } }

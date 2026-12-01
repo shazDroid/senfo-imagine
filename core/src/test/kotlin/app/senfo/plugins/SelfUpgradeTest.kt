@@ -56,6 +56,11 @@ class SelfUpgradeTest {
         s.ask("talk to me")
         repeat(100) { if (phone.spoken.size >= 2) return@repeat; delay(20) }
         assertEquals(2, model.requests.size, "write + review once, then no more model calls")
+        // seen in a live run: "say hello shahbaz" built an app instead of speaking
+        s.ask("say hello shahbaz")
+        repeat(100) { if (phone.spoken.contains("hello shahbaz")) return@repeat; delay(20) }
+        assertTrue("hello shahbaz" in phone.spoken, phone.spoken.toString())
+        assertEquals(2, model.requests.size, "saying something costs nothing")
         coroutineContext.cancelChildren()
     }
 }

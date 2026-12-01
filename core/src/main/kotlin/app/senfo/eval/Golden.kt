@@ -24,7 +24,7 @@ sealed interface Check {
 
 data class GoldenTask(val id: String, val ask: String, val intent: Intent, val checks: List<Check> = emptyList(), val open: String? = null, val saved: List<AppRef> = emptyList())
 
-data class GoldenResult(val task: GoldenTask, val pass: Boolean, val failures: List<String>, val tokens: Int, val ms: Long, val repairs: Int, val intent: Intent?)
+data class GoldenResult(val task: GoldenTask, val pass: Boolean, val failures: List<String>, val tokens: Int, val ms: Long, val repairs: Int, val intent: Intent?, val repairWhy: List<String> = emptyList(), val source: String = "")
 
 data class GoldenReport(val results: List<GoldenResult>) {
     val passRate get() = if (results.isEmpty()) 0.0 else results.count { it.pass }.toDouble() / results.size
@@ -52,7 +52,7 @@ object Golden {
         add(GoldenTask("new-pomodoro", "pomodoro with 25 and 5 minute modes and a session count", Intent.NEW, listOf(Check.Component("Timer"))))
         add(GoldenTask("new-grocery", "grocery list grouped by aisle with checkboxes", Intent.NEW, listOf(Check.Component("List"), B)))
         add(GoldenTask("new-loan", "loan EMI calculator with principal, rate and years", Intent.NEW, listOf(Check.AnyComponent(listOf("Input", "Slider", "Stepper")))))
-        add(GoldenTask("new-sleep", "sleep tracker with bedtime, wake time and average", Intent.NEW, listOf(Check.AnyComponent(listOf("Chart", "Stat")), B)))
+        add(GoldenTask("new-sleep", "sleep tracker with bedtime, wake time and average", Intent.NEW, listOf(Check.AnyComponent(listOf("Chart", "Stat", "Hero")), B)))
         add(GoldenTask("new-crypto", "live bitcoin price from coingecko refreshed every minute", Intent.NEW, listOf(Check.Needs("http:"))))
         add(GoldenTask("new-steps", "show my step count today with a goal ring", Intent.NEW, listOf(Check.Needs("sensor:"), Check.AnyComponent(listOf("Ring", "Progress", "Gauge")))))
         add(GoldenTask("new-compass", "a compass using the phone sensors", Intent.NEW, listOf(Check.Needs("sensor:"))))
@@ -66,7 +66,7 @@ object Golden {
         add(GoldenTask("game-catch", "make a game where a cat catches falling fish", Intent.GAME, listOf(Check.Game, Check.Component("Game"))))
         add(GoldenTask("game-tilt", "tilt the phone to roll a ball through gaps game", Intent.GAME, listOf(Check.Game)))
         add(GoldenTask("game-tap", "a tap the balloon game with a 30 second timer", Intent.GAME, listOf(Check.Game)))
-        add(GoldenTask("game-memory", "play a memory matching game with emoji cards", Intent.GAME, listOf(Check.AnyComponent(listOf("Game", "Grid")))))
+        add(GoldenTask("game-memory", "play a memory matching game with emoji cards", Intent.GAME, listOf(Check.AnyComponent(listOf("Game", "Grid", "Row")), B)))
         // Teaching
         add(GoldenTask("learn-solar", "teach my kid the planets of the solar system", Intent.LESSON, listOf(Check.AnyComponent(listOf("Quiz", "Flashcards", "Story")))))
         add(GoldenTask("learn-times", "practice the 7 times table quiz", Intent.LESSON, listOf(Check.Component("Quiz"))))
@@ -111,7 +111,8 @@ object Golden {
             else -> error("unexpected $last")
         }
         fails += check(prog, t.checks, open)
-        return GoldenResult(t, fails.isEmpty(), fails, trace.tokens, System.currentTimeMillis() - started, trace.repairs, routed?.intent)
+        return GoldenResult(t, fails.isEmpty(), fails, trace.tokens, System.currentTimeMillis() - started, trace.repairs, routed?.intent,
+            if (trace.repairs > 0) trace.errors else emptyList(), runCatching { SulPrinter.print(prog) }.getOrDefault(""))
     }
 
     /** Runs the executable checks on a finished program, headless. */

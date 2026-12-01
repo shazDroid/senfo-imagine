@@ -1,7 +1,10 @@
 package app.senfo.runtime
 
 /** What a JS handler did: the new state, queued host effects, and its return value. */
-data class ScriptResult(val state: Map<String, Any?>?, val effects: List<List<Any?>>, val value: Any?)
+data class ScriptResult(val state: Map<String, Any?>?, val effects: List<List<Any?>>, val value: Any?, val later: Later? = null) {
+    /** What `setTimeout` callbacks did, applied after [ms]: flip two cards back, end a turn, and so on. */
+    data class Later(val ms: Long, val state: Map<String, Any?>?, val effects: List<List<Any?>>)
+}
 
 class ScriptError(message: String) : Exception(message)
 
@@ -31,6 +34,10 @@ object JsGuard {
         };
         var bridge = { call: function(n, a, cb){ __fx.push(["bridge", String(n), (a === undefined ? null : a), (cb ? String(cb) : null)]); } };
         var console = { log: function(){}, warn: function(){}, error: function(){} };
+        var __timers = [];
+        function setTimeout(f, ms){ if (typeof f === "function") __timers.push([Math.max(0, +ms || 0), f]); return __timers.length; }
+        function clearTimeout(id){ if (__timers[id - 1]) __timers[id - 1][1] = null; }
+        var setInterval = setTimeout, clearInterval = clearTimeout;
     """.trimIndent()
 
     /**
@@ -111,7 +118,13 @@ object JsGuard {
         ${instrument(source)}
         if (typeof $fn !== "function") return JSON.stringify({e: "no function $fn"});
         var r = $fn.apply(null, $argsJson);
-        return JSON.stringify({s: state, fx: __fx, r: (r === undefined ? null : r)});
+        var now = JSON.stringify({s: state, fx: __fx, r: (r === undefined ? null : r)});
+        if (!__timers.length) return now;
+        // Timers can't outlive this call, so run them now and hand back their effect to apply after the delay.
+        __fx = []; var ms = 0, n = 0;
+        while (__timers.length && n++ < 20) { __timers.sort(function(a, b){ return a[0] - b[0]; }); var t = __timers.shift(); if (t[1]) { ms = Math.max(ms, t[0]); t[1](); } }
+        var o = JSON.parse(now); o.later = {ms: Math.min(ms, 10000), s: state, fx: __fx};
+        return JSON.stringify(o);
         } catch (err) { return JSON.stringify({e: String(err && err.message || err)}); }
         })()
     """.trimIndent()

@@ -55,7 +55,7 @@ class HostBridgeExecutor(private val host: HostBridge, private val store: app.se
             "ui.toast" -> host.toast(s("text"))
             "ui.haptic" -> host.haptic(args["kind"]?.let { Values.str(it) } ?: "tick")
             "ui.ask" -> host.ask(s("text"))
-            "notify" -> host.notify(s("title"), s("text"), Values.num(args["after"] ?: 0).toLong())
+            "notify" -> host.notify(s("title"), s("text"), Values.num(args["after"] ?: 0).toLong(), Values.num(args["every"] ?: 0).toLong())
             "clipboard.copy" -> host.copy(s("text"))
             "share" -> host.share(s("text"))
             "open" -> s("url").let { u -> if (Regex("^(https://|tel:|mailto:|geo:)").containsMatchIn(u)) host.openUrl(u) else throw IllegalArgumentException("can only open https links") }

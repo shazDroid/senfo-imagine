@@ -228,12 +228,25 @@ object Linter {
                         "Camera" -> if (p.needs.add("camera")) r.fixes += "need camera"
                         "sensor" -> ((x.args.firstOrNull() as? Expr.Lit)?.value as? String)?.let { s -> if (p.needs.add("sensor:${s.lowercase()}")) r.fixes += "need sensor:$s" }
                         "location", "Map" -> if (p.needs.add("location")) r.fixes += "need location"
+                        "notify" -> if (p.needs.add("notifications")) r.fixes += "need notifications"
                     }
                 }
                 if (x is Expr.Ident && x.name == "loc" && "loc" !in p.data && "loc" !in p.state) { if (p.needs.add("location")) r.fixes += "need location" }
             }
         }
         if (p.game != null && Regex("""\b(tilt|accel)""").containsMatchIn(p.game!!)) p.needs += "sensor:accelerometer"
+        // Models sometimes declare needs that don't exist ("sensor:none"). Each would trigger a pointless
+        // permission prompt, so drop anything Senfo can't actually provide.
+        p.needs.filter { !knownNeed(it) }.forEach { p.needs.remove(it); r.fixes += "dropped unknown need $it" }
+    }
+
+    private val sensors = setOf("accelerometer", "tilt", "motion", "shake", "gyroscope", "gyro", "rotation", "light", "lux", "steps", "pedometer", "step",
+        "compass", "heading", "magnetometer", "magnetic", "proximity", "pressure", "barometer", "altitude")
+    fun knownNeed(n: String): Boolean = when {
+        n.startsWith("http:") -> n.length > 5 && !n.contains(' ')
+        n.startsWith("key:") -> n.length > 4
+        n.startsWith("sensor:") -> n.removePrefix("sensor:").lowercase() in sensors
+        else -> n in setOf("camera", "location", "mic", "notifications", "notify", "contacts", "files", "clipboard", "voice", "speech")
     }
 
     fun urlHost(e: Expr?): String? {

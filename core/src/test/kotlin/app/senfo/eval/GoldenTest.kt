@@ -1,5 +1,6 @@
 package app.senfo.eval
 
+import kotlinx.coroutines.flow.onEach
 import app.senfo.agent.*
 import app.senfo.harness.HarnessPack
 import app.senfo.harness.PackStore
@@ -70,5 +71,26 @@ class GoldenTest {
         File("build/golden-report.txt").writeText(report.summary() + "\n" + report.results.joinToString("\n") { "${it.task.id}\t${it.pass}\t${it.tokens}\t${it.repairs}\t${it.failures}" })
         val min = System.getenv("SENFO_GOLDEN_MIN")?.toDouble() ?: 0.0
         assertTrue(report.passRate >= min, report.summary())
+    }
+
+    /**
+     * Live run straight against Anthropic with the user's key, no proxy:
+     * ANTHROPIC_API_KEY=... gradle :core:test --tests '*GoldenTest.liveDirect*'
+     * SENFO_GOLDEN_ONLY=new-reading,game-catch limits the tasks. Writes docs/bench/golden-live.md (no key in it).
+     */
+    @Test fun liveDirect() = runBlocking {
+        val key = System.getenv("ANTHROPIC_API_KEY")?.takeIf { it.isNotBlank() } ?: return@runBlocking
+        val only = System.getenv("SENFO_GOLDEN_ONLY")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+        val tasks = Golden.tasks.filter { only == null || it.id in only }
+        var cents = 0.0
+        val client = DirectModelClient(ModelKeys(key, null))
+        val counting = ModelClient { req -> client.stream(req).onEach { if (it is ModelEvent.Done) cents += it.costCents } }
+        val agent = Agent(counting)
+        val report = Golden.run(agent, tasks) { r -> println("${if (r.pass) "PASS" else "FAIL"} ${r.task.id} ${r.tokens}t ${r.ms}ms rep=${r.repairs} ${r.failures} why=${r.repairWhy} total=${"%.2f".format(cents)}c") }
+        report.results.filter { !it.pass }.forEach { println("---- ${it.task.id}\n${it.source.take(3000)}") }
+        println(report.summary() + ", spent ${"%.2f".format(cents)} cents")
+        val rows = report.results.joinToString("\n") { "| ${it.task.id} | ${if (it.pass) "pass" else "FAIL"} | ${it.tokens} | ${it.repairs} | ${it.ms} | ${it.failures.joinToString("; ").replace("|", "/").take(160)} |" }
+        File("../docs/bench/golden-live.md").writeText("# Golden suite, live (direct Anthropic)\n\n${report.summary()}, spent ${"%.2f".format(cents)} cents in total.\n\n" +
+            "| Task | Result | Tokens | Repairs | ms | Notes |\n|---|---|---|---|---|---|\n$rows\n")
     }
 }

@@ -10,7 +10,10 @@ interface HostBridge {
     fun speak(text: String) {}
     /** A follow-up request from inside an app ("ask Senfo"), e.g. a button that says "make it harder". */
     fun ask(prompt: String) {}
-    fun notify(title: String, text: String, delaySeconds: Long = 0) {}
+    /** A local notification after [delaySeconds]; with [everySeconds] > 0 it repeats (and survives a reboot). */
+    fun notify(title: String, text: String, delaySeconds: Long = 0, everySeconds: Long = 0) {}
+    /** Stops a repeating notification started with the same title. */
+    fun stopNotify(title: String) {}
     /** Ask the user for a capability (location, camera, sensor:x, http:host, key:name). Returns true if granted. */
     suspend fun request(capability: String, reason: String): Boolean = false
     suspend fun location(): Map<String, Any?>? = null
