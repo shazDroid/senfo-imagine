@@ -54,7 +54,7 @@ fun SDraw(p: Props, m: Modifier) {
     val density = LocalDensity.current.density
     val bg = p.strOrNull("bg")?.let { Mood.parseColor(it) } ?: c.surface
     val shapesExpr = p.expr("shapes")
-    Canvas(m.fillMaxWidth().height(hDp.dp).clip(Senfo.CardShape).background(bg)
+    Canvas(m.fillMaxWidth().height(hDp.dp).clip(S.card).background(bg)
         .pointerInput(Unit) {
             detectTapGestures { o -> touch = o / density; p.fire("onTouch", mapOf("x" to (o.x / density).toDouble(), "y" to (o.y / density).toDouble())) }
         }

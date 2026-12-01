@@ -46,7 +46,7 @@ fun SSlides(p: Props, m: Modifier) {
     val t = rememberInfiniteTransition(label = "deck")
     val drift by t.animateFloat(0f, 6.283f, infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "drift")
 
-    Box(m.fillMaxWidth().height(hDp.dp).clip(Senfo.HeroShape)
+    Box(m.fillMaxWidth().height(hDp.dp).clip(S.hero)
         .pointerInput(slides.size, idx) {
             detectTapGestures { o -> if (o.x > size.width * 0.35f) { forward = true; go(idx + 1) } else { forward = false; go(idx - 1) } }
         }

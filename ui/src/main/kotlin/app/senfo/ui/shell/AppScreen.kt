@@ -28,9 +28,11 @@ fun AppScreen(
     onBack: () -> Unit, onEdit: (String) -> Unit, onUndo: () -> Unit, onPin: () -> Unit, onDismiss: () -> Unit, onCancel: () -> Unit,
     onSaveKey: (String, String) -> Boolean, onOpenUrl: (String) -> Unit, pinned: Boolean = false,
 ) {
-    val c = LocalSenfoColors.current
     val working = gen as? Gen.Working
-    Box(Modifier.fillMaxSize().background(c.bg)) {
+    // the app's skin (e.g. "fluent", "neon") restyles the whole screen, not just the app's cards
+    SkinScope(open?.program?.meta?.extra?.get("skin")?.toString(), open?.program?.meta?.extra?.get("font")?.toString()) { backdrop ->
+    val c = LocalSenfoColors.current
+    Box(Modifier.fillMaxSize().then(backdrop)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(open?.program?.meta?.title ?: working?.ask ?: "New app", onBack = onBack, leading = open?.program?.meta?.icon ?: "✨") {
                 if (open?.canUndo == true && working == null) IconBtn(SenfoIcons.Undo, "Undo last change", onClick = onUndo)
@@ -56,6 +58,7 @@ fun AppScreen(
             PromptBar(if (open?.id != null) "Change anything… “make it pink”, “add a chart”" else "Describe your app…", working != null, platform, onSend = onEdit)
         }
     }
+}
 }
 
 @Composable

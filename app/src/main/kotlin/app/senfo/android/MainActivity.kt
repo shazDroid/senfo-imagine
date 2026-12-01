@@ -85,6 +85,11 @@ class MainActivity : ComponentActivity() {
             Font(R.font.jakarta_bold, FontWeight.Bold),
             Font(R.font.jakarta_extrabold, FontWeight.ExtraBold),
         )
+        // every res/font/<pack>_<weight>.ttf becomes a font pack generated apps can use
+        Fonts.packs = R.font::class.java.fields.mapNotNull { f ->
+            val parts = f.name.split('_', limit = 2)
+            if (parts.size == 2) Fonts.weightOf(parts[1])?.let { Triple(parts[0], it, f.getInt(null)) } else null
+        }.groupBy { it.first }.mapValues { (_, l) -> FontFamily(l.map { Font(it.third, it.second) }) }
         setContent {
             CompositionLocalProvider(LocalPlatformUi provides app.platformUi) {
                 SenfoShell(app.session, platform, openUrl = app.host::openUrl)

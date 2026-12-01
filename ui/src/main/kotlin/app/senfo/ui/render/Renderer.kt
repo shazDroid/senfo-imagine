@@ -30,13 +30,19 @@ import app.senfo.ui.theme.*
 fun SenfoAppView(rt: AppRuntime, modifier: Modifier = Modifier, darkOverride: Boolean? = null) {
     val version by rt.version.collectAsState()
     val colors = LocalSenfoColors.current
-    val mood = remember(rt.program.meta.color, colors.dark) { Mood.from(rt.program.meta.color, darkOverride ?: colors.dark, rt.program.meta.title.hashCode()) }
-    CompositionLocalProvider(LocalMood provides mood) {
-        Column(modifier) {
-            val rootId = rt.program.rootId()
-            val root = rootId?.let { rt.resolve(it) as? NodeValue }
-            if (root == null) Shimmer(Modifier.fillMaxWidth().height(180.dp))
-            else RenderNode(root, RenderCtx(rt, version = version))
+    val meta = rt.program.meta
+    SkinScope(meta.extra["skin"]?.toString(), meta.extra["font"]?.toString()) { _ ->
+        val skinned = LocalSenfoColors.current
+        val skin = LocalSkin.current
+        val mood = remember(meta.color, meta.extra["accent"], skinned.dark, skin) { Mood.from(meta.extra["accent"]?.toString() ?: (if (skin.name in setOf("fluent", "neon", "terminal")) skin.accent else null) ?: meta.color ?: skin.accent,
+            darkOverride ?: skinned.dark, meta.title.hashCode()) }
+        CompositionLocalProvider(LocalMood provides mood) {
+            Column(modifier) {
+                val rootId = rt.program.rootId()
+                val root = rootId?.let { rt.resolve(it) as? NodeValue }
+                if (root == null) Shimmer(Modifier.fillMaxWidth().height(180.dp))
+                else RenderNode(root, RenderCtx(rt, version = version))
+            }
         }
     }
 }
@@ -178,11 +184,13 @@ fun SCard(p: Props, m: Modifier) {
         "gradient" -> Color.Transparent to mood.onSeed
         else -> (p.strOrNull("bg")?.let { Mood.parseColor(it) } ?: c.surface) to c.ink
     }
-    val shape = Senfo.CardShape
+    val shape = S.card
     var mod = m.fillMaxWidth()
-    if (tone == "plain" || tone == "glass") mod = mod.lifted(shape, c.dark)
-    mod = mod.clip(shape)
-    mod = if (tone == "gradient") mod.background(mood.gradient) else mod.background(bg)
+    mod = when (tone) {
+        "plain", "glass" -> mod.skinSurface(shape, fill = if (tone == "plain" && p.has("bg")) bg else null)
+        "gradient" -> mod.clip(shape).background(mood.gradient)
+        else -> mod.clip(shape).background(bg)
+    }
     val compact = LocalInList.current
     CompositionLocalProvider(LocalInk provides fg, LocalInCard provides true, LocalInList provides false) {
         Column(mod.padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(p.num("gap", 10.0).dp)) {
@@ -204,7 +212,7 @@ val LocalInCard = compositionLocalOf { false }
 /** Standalone components get their own lifted card; inside a Card they sit flat. */
 @Composable
 fun Modifier.surfaceBox(c: SenfoColors): Modifier =
-    if (LocalInCard.current) fillMaxWidth() else fillMaxWidth().lifted(Senfo.CardShape, c.dark).clip(Senfo.CardShape).background(c.surface).padding(16.dp)
+    if (LocalInCard.current) fillMaxWidth() else fillMaxWidth().skinSurface(S.card).padding(16.dp)
 
 @Composable
 fun STabs(p: Props, m: Modifier) {
@@ -277,11 +285,13 @@ fun SHero(p: Props, m: Modifier) {
     val mood = LocalMood.current
     val float = rememberInfiniteTransition(label = "float")
     val dy by float.animateFloat(-5f, 5f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "dy")
-    val tone = p.str("tone")
+    val skin = LocalSkin.current
+    val tone = p.str("tone").ifEmpty { if (skin.heroStyle != "gradient") skin.heroStyle else "" }
+    if (tone == "flat" || tone == "plain") { FlatHero(p, m, tone == "plain"); return }
     val bg = when (tone) { "dark" -> Brush.linearGradient(listOf(Color(0xFF17161C), Color(0xFF2B2A33))); "soft" -> Brush.linearGradient(listOf(mood.container, mood.soft)); else -> mood.gradient }
     val fg = if (tone == "soft") mood.onContainer else if (tone == "dark") Color.White else mood.onSeed
     val glow = if (fg == Color.White) Color.White else mood.seed
-    Box(m.fillMaxWidth().lifted(Senfo.HeroShape, LocalSenfoColors.current.dark || tone == "soft", 6.dp).clip(Senfo.HeroShape).background(bg).drawBehind {
+    Box(m.fillMaxWidth().lifted(S.hero, LocalSenfoColors.current.dark || tone == "soft" || LocalSkin.current.shadow == 0.dp, 6.dp).clip(S.hero).background(bg).drawBehind {
         drawCircle(glow.copy(alpha = 0.16f), radius = size.height * 0.9f, center = androidx.compose.ui.geometry.Offset(size.width * 1.02f, -size.height * 0.1f))
         drawCircle(glow.copy(alpha = 0.10f), radius = size.height * 0.5f, center = androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 1.15f))
         drawCircle(glow.copy(alpha = 0.08f), radius = size.height * 0.22f, center = androidx.compose.ui.geometry.Offset(size.width * 0.05f, size.height * 0.08f))
@@ -303,11 +313,36 @@ fun SHero(p: Props, m: Modifier) {
     }
 }
 
+/** Hero for skins that don't use big gradients (Fluent, iOS, paper, neon, terminal). */
+@Composable
+private fun FlatHero(p: Props, m: Modifier, plain: Boolean) {
+    val mood = LocalMood.current; val c = LocalSenfoColors.current; val skin = LocalSkin.current
+    val art = p.strOrNull("icon") ?: p.strOrNull("art")
+    val inner = @Composable {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                p.strOrNull("sub")?.takeIf { it.isNotBlank() && skin.uppercaseLabels }?.let { Text(it.uppercase(), style = SenfoType.caption.copy(letterSpacing = 1.5.sp), color = mood.seed) }
+                if (p.loading("title")) Shimmer(Modifier.width(120.dp).height(40.dp))
+                else Text(p.str("title"), style = SenfoType.display.copy(fontSize = if (plain) 34.sp else 32.sp), color = if (skin.glow) mood.seed else c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                p.strOrNull("sub")?.takeIf { it.isNotBlank() && !skin.uppercaseLabels }?.let { Text(it, style = SenfoType.body, color = c.muted) }
+            }
+            if (!art.isNullOrBlank()) {
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.size(64.dp).clip(S.control).background(mood.container), contentAlignment = Alignment.Center) { Text(art, fontSize = 34.sp) }
+            }
+        }
+    }
+    if (plain) Box(m.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) { inner() }
+    else Box(m.fillMaxWidth().skinSurface(S.hero).drawBehind {
+        drawRect(mood.seed, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+    }.padding(20.dp)) { inner() }
+}
+
 @Composable
 fun SStat(p: Props, m: Modifier) {
     val mood = LocalMood.current; val c = LocalSenfoColors.current
     val tinted = p.str("tone") == "mood"
-    Column((if (tinted) m else m.lifted(Senfo.CardShape, c.dark)).clip(Senfo.CardShape).background(if (tinted) mood.container else c.surface).padding(16.dp),
+    Column((if (tinted) m.clip(S.card).background(mood.container) else m.skinSurface(S.card)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             p.strOrNull("icon")?.let { Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (tinted) c.surface.copy(alpha = 0.7f) else mood.container), contentAlignment = Alignment.Center) { Text(it, fontSize = 18.sp) } }
@@ -332,7 +367,7 @@ fun SBadge(text: String, tone: String, m: Modifier) {
 fun SImage(p: Props, m: Modifier) {
     val src = p.str("src")
     val h = p.num("h", 200.0).dp
-    val shape = if (p.bool("round")) CircleShape else Senfo.CardShape
+    val shape = if (p.bool("round")) CircleShape else S.card
     if (src.isBlank()) { Box(m.fillMaxWidth().height(h).clip(shape).background(LocalMood.current.soft), contentAlignment = Alignment.Center) { Text("🖼️", fontSize = 40.sp) }; return }
     LocalPlatformUi.current.Image(src, p.strOrNull("alt"), if (p.str("fit") == "contain") ContentScale.Fit else ContentScale.Crop,
         (if (p.bool("round")) m.size(h) else m.fillMaxWidth().height(h)).clip(shape).background(LocalMood.current.soft))
@@ -364,7 +399,7 @@ fun SMap(p: Props, m: Modifier) {
     val lat = p.num("lat", Double.NaN); val lon = p.num("lon", Double.NaN)
     val label = p.str("label", "Here")
     val mood = LocalMood.current; val c = LocalSenfoColors.current
-    Row(m.fillMaxWidth().clip(Senfo.CardShape).background(mood.soft).clickable(enabled = !lat.isNaN()) {
+    Row(m.fillMaxWidth().clip(S.card).background(mood.soft).clickable(enabled = !lat.isNaN()) {
         p.ctx.rt.host.openUrl("geo:$lat,$lon?q=$lat,$lon(${label.replace(Regex("[^\\w ]"), "")})")
     }.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("📍", fontSize = 34.sp)
@@ -382,5 +417,5 @@ fun Shimmer(m: Modifier, light: Boolean = false) {
     val t = rememberInfiniteTransition(label = "shimmer")
     val a by t.animateFloat(0.35f, 0.8f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
     val base = if (light) Color.White else LocalSenfoColors.current.line
-    Box(m.clip(Senfo.ItemShape).background(base.copy(alpha = if (light) a * 0.4f else a)))
+    Box(m.clip(S.item).background(base.copy(alpha = if (light) a * 0.4f else a)))
 }

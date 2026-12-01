@@ -147,6 +147,24 @@ val LocalMood = compositionLocalOf { Mood.from(null, false) }
 object Fonts {
     var sans: FontFamily = FontFamily.Default
     var emoji: FontFamily? = null
+    /** Font packs apps can pick with `font=` or a skin: jakarta, inter, grotesk, serif, mono, rounded. */
+    var packs: Map<String, FontFamily> = emptyMap()
+
+    fun packAlias(name: String): String = when (name.lowercase().replace(" ", "").replace("-", "")) {
+        "plusjakartasans", "jakarta", "sans", "modern" -> "jakarta"
+        "inter", "segoe", "segoeui", "sf", "sfpro", "helvetica", "system", "clean" -> "inter"
+        "spacegrotesk", "grotesk", "geometric", "tech", "futuristic" -> "grotesk"
+        "fraunces", "serif", "playfair", "georgia", "times", "elegant", "classic", "editorial" -> "serif"
+        "jetbrainsmono", "mono", "monospace", "code", "terminal", "courier" -> "mono"
+        "nunito", "rounded", "round", "friendly", "kids", "playful" -> "rounded"
+        else -> name.lowercase()
+    }
+
+    /** Groups files named `<pack>_<weight>` (e.g. inter_semibold) into font families. */
+    fun weightOf(suffix: String): FontWeight? = when (suffix) {
+        "thin" -> FontWeight.Thin; "light" -> FontWeight.Light; "regular" -> FontWeight.Normal; "medium" -> FontWeight.Medium
+        "semibold" -> FontWeight.SemiBold; "bold" -> FontWeight.Bold; "extrabold" -> FontWeight.ExtraBold; "black" -> FontWeight.Black; else -> null
+    }
 }
 
 /** Type roles follow the Material 3 scale (sizes and line heights); weights are a little bolder for the brand. */
@@ -178,7 +196,7 @@ private fun isEmojiCp(cp: Int) = cp in 0x1F000..0x1FAFF || cp in 0x2600..0x27BF 
     cp == 0xFE0F || cp == 0x200D || cp == 0x20E3 || cp in 0xE0020..0xE007F || cp == 0x00A9 || cp == 0x00AE
 
 /** Wraps emoji runs in the emoji font where the platform needs it. */
-fun withEmoji(text: String): AnnotatedString? {
+fun withEmoji(text: String, family: FontFamily = Fonts.sans): AnnotatedString? {
     val fam = Fonts.emoji ?: return null
     var i = 0; var any = false
     val b = AnnotatedString.Builder()
@@ -193,7 +211,7 @@ fun withEmoji(text: String): AnnotatedString? {
             var j = i
             while (j < text.length && !isEmojiCp(text.codePointAt(j))) j += Character.charCount(text.codePointAt(j))
             // name the text font explicitly, or Skia keeps using the fallback font after an emoji
-            b.withStyle(SpanStyle(fontFamily = Fonts.sans)) { append(text.substring(i, j)) }
+            b.withStyle(SpanStyle(fontFamily = family)) { append(text.substring(i, j)) }
             i = j
         }
     }
@@ -209,9 +227,16 @@ fun Text(
     overflow: TextOverflow = TextOverflow.Clip, softWrap: Boolean = true, maxLines: Int = Int.MAX_VALUE, minLines: Int = 1,
     style: TextStyle = LocalTextStyle.current,
 ) {
-    val rich = remember(text, Fonts.emoji) { withEmoji(text) }
-    if (rich == null) androidx.compose.material3.Text(text, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, style = style)
-    else androidx.compose.material3.Text(rich, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, style = style)
+    // an app's skin or `font=` swaps the brand font, and skins set their own title weight
+    val appFont = LocalAppFont.current
+    val skin = LocalSkin.current
+    var st = style
+    if (appFont != null && fontFamily == null && (st.fontFamily == null || st.fontFamily == Fonts.sans)) st = st.copy(fontFamily = appFont)
+    if (skin.name != "material" && (st.fontSize.isSp && st.fontSize.value >= 22f) && (st.fontWeight ?: FontWeight.Normal) >= FontWeight.Bold && fontWeight == null) st = st.copy(fontWeight = skin.titleWeight)
+    val family = fontFamily ?: st.fontFamily ?: Fonts.sans
+    val rich = remember(text, Fonts.emoji, family) { withEmoji(text, family) }
+    if (rich == null) androidx.compose.material3.Text(text, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, style = st)
+    else androidx.compose.material3.Text(rich, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, style = st)
 }
 
 @Composable

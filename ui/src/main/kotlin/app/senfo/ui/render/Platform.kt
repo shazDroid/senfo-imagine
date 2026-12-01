@@ -27,7 +27,7 @@ object PreviewPlatformUi : PlatformUi {
     }
     @Composable override fun GameSurface(rt: AppRuntime, height: Double, modifier: Modifier) {
         val mood = LocalMood.current
-        Box(modifier.fillMaxWidth().height(height.dp).clip(Senfo.CardShape).background(mood.gradient), contentAlignment = Alignment.Center) {
+        Box(modifier.fillMaxWidth().height(height.dp).clip(S.card).background(mood.gradient), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("🎮", fontSize = 56.sp)
                 Text(rt.program.meta.title ?: "Game", color = mood.onSeed, fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -37,7 +37,7 @@ object PreviewPlatformUi : PlatformUi {
     }
     @Composable override fun CameraButton(label: String, front: Boolean, onPhoto: (String) -> Unit) {
         val mood = LocalMood.current
-        Pressable(Modifier.fillMaxWidth().height(120.dp).clip(Senfo.CardShape).background(mood.soft), onClick = {}) {
+        Pressable(Modifier.fillMaxWidth().height(120.dp).clip(S.card).background(mood.soft), onClick = {}) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("📷", fontSize = 36.sp); Text(label, color = mood.onContainer, fontWeight = FontWeight.SemiBold) }
         }
     }

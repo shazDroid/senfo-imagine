@@ -80,6 +80,15 @@ object Shots {
         }
     }
 
+    /** A generated app on a phone screen, with its skin painting the whole background. */
+    @Composable
+    fun App(rt: AppRuntime) {
+        val meta = rt.program.meta
+        app.senfo.ui.theme.SkinScope(meta.extra["skin"]?.toString(), meta.extra["font"]?.toString()) { backdrop ->
+            Column(Modifier.fillMaxSize().then(backdrop).verticalScroll(rememberScrollState()).padding(16.dp)) { SenfoAppView(rt) }
+        }
+    }
+
     @Composable
     fun Phone(content: @Composable () -> Unit) {
         Column(Modifier.fillMaxSize().background(LocalSenfoColors.current.bg).verticalScroll(rememberScrollState()).padding(16.dp)) { content() }
