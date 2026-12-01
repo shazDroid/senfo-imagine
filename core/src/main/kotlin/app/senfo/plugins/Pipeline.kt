@@ -110,6 +110,8 @@ class PluginPipeline(
     var paused: Set<String> = emptySet()
     /** What the writer sees about Senfo itself; the session plugs in the full self-blueprint. */
     var contextFor: ((request: String) -> String)? = null
+    /** Optional clean-context reviewer, run after the tests pass; its blocking findings go back to the writer. */
+    var reviewer: PluginReviewer? = null
     fun installed(): List<PluginManifest> = if (safeMode) emptyList() else plugins.values.filter { it.id !in paused }
     fun allInstalled(): List<PluginManifest> = plugins.values.toList()
     /** Runs a plugin's own tests again, for the verifier after a heal and for bisection. */
@@ -139,7 +141,9 @@ class PluginPipeline(
             changes.markTesting(id)
             val out = tester.run(p)
             if (out.failures.isNotEmpty()) { changes.reject(id, GateReport(out.passed, out.total, out.failures.take(3))); feedback.clear(); feedback += out.failures; continue }
-            val report = GateReport(out.passed, out.total)
+            val findings = reviewer?.let { r -> runCatching { r.review(p, request) }.getOrDefault(emptyList()) } ?: emptyList()
+            if (findings.isNotEmpty()) { changes.reject(id, GateReport(out.passed, out.total, listOf("review: " + findings.first()))); feedback.clear(); feedback += findings.map { "reviewer: $it" }; continue }
+            val report = GateReport(out.passed, out.total, if (reviewer != null) listOf("reviewed") else emptyList())
             val missing = p.permissions.filter { it !in granted() }
             if (missing.isNotEmpty()) { pending[id] = p to report; return UpgradeResult.NeedsPermission(p, id, missing) }
             goLive(id, report)

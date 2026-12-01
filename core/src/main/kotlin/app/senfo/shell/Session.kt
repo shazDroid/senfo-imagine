@@ -83,6 +83,19 @@ class Session(
     /** Senfo's map of itself, read before any self-upgrade. */
     val blueprint = Blueprint(changes, plugins) { packs.active }
     init { applySafeMode(); plugins?.contextFor = { blueprint.forUpgrade(it) } }
+    /** Shortcuts learned from repeats (repairs, routes); each is on the timeline with Undo. */
+    val patterns = PatternLibrary(memory.db, changes, clock)
+    private val healer = Healer(changes, verify = { comp -> plugins?.selfTest(comp.removePrefix("plugin:").substringBefore('/')) ?: true }, library = patterns)
+
+    /** Runs a plugin action; if it fails after its canary, the repair ladder takes over (free steps first). */
+    private suspend fun runPlugin(id: String, action: String, args: List<Any?>) {
+        val pl = plugins ?: return
+        val r = pl.invoke(id, action, args)
+        val err = r.error ?: return
+        if (r.rolledBack) { _notices.tryEmit("An upgrade misbehaved, so I undid it. It's on the timeline."); return }
+        val out = healer.heal("plugin:$id", RuntimeException(err))
+        _notices.tryEmit(if (out.healed) "Fixed a problem with ${pl.plugin(id)?.title ?: id}: ${out.note}." else "${pl.plugin(id)?.title ?: id}: $err")
+    }
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<Settings> = _settings
     private val _apps = MutableStateFlow(memory.apps())
@@ -259,7 +272,7 @@ class Session(
     private fun selfUpgrade(text: String): Boolean {
         val pl = plugins ?: return false
         UpgradeIntent.match(text, pl.installed())?.let { p ->
-            scope.launch { pl.invoke(p.id, "start", listOf(text)).error?.let { _notices.tryEmit("${p.title}: $it") } }
+            scope.launch { runPlugin(p.id, "start", listOf(text)) }
             return true
         }
         if (!UpgradeIntent.isUpgrade(text)) return false
@@ -276,6 +289,7 @@ class Session(
                 _gen.value = Gen.Working(text, if (tries == 1) "Writing the upgrade" else "Fixing what the tests found", 0, null)
                 model.write(req, ctx, fb).also { _gen.value = Gen.Working(text, "Testing it safely", 0, null) }
             }
+            pl.reviewer = ModelPluginReviewer(modelFor(_settings.value), tier = "fast", budget = HelperBudget())
             var result = pl.upgrade(text, writer, Author.MAIN)
             if (result is UpgradeResult.NeedsPermission) {
                 val ok = result.permissions.all { host.request(it, "so ${result.plugin.title} can work") }
@@ -287,7 +301,7 @@ class Session(
                 is UpgradeResult.Live -> {
                     _gen.value = Gen.Idle
                     _notices.tryEmit("New ability: ${r.plugin.title}. ${r.report.line().replaceFirstChar { it.uppercase() }}. Undo it any time on the timeline.")
-                    if ("start" in r.plugin.actions) pl.invoke(r.plugin.id, "start", listOf(text)).error?.let { _notices.tryEmit("${r.plugin.title}: $it") }
+                    if ("start" in r.plugin.actions) runPlugin(r.plugin.id, "start", listOf(text))
                 }
                 is UpgradeResult.Rejected -> _gen.value = Gen.Failed(text, "I tried ${r.attempts} times but could not build that safely. ${r.reasons.firstOrNull() ?: ""}".trim(), "upgrade_rejected")
                 is UpgradeResult.NeedsPermission -> _gen.value = Gen.Idle
@@ -299,7 +313,7 @@ class Session(
     /** Lets abilities react to results, e.g. a voice reading them aloud. */
     private fun replyThroughPlugins(text: String) {
         val pl = plugins ?: return
-        pl.installed().filter { "reply" in it.actions }.forEach { p -> scope.launch { pl.invoke(p.id, "reply", listOf(text)) } }
+        pl.installed().filter { "reply" in it.actions }.forEach { p -> scope.launch { runPlugin(p.id, "reply", listOf(text)) } }
     }
 
     // ---------- opening apps ----------
@@ -382,6 +396,6 @@ class Session(
     fun approveLesson(id: String) = lessons.approve(id)
     fun factsForScreen() = memory.facts()
     fun forgetFact(id: Long) = memory.forget(id)
-    fun runNightly() = Nightly(memory, lessons).run()
+    fun runNightly() = Nightly(memory, lessons).run().also { patterns.enforceCaps() }
     fun recentTraces(n: Int = 30) = memory.traces(n)
 }

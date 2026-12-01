@@ -256,7 +256,7 @@ class ChangeLog(private val db: SqlDb, private val clock: () -> Long = System::c
                 ChangeKind.CAPABILITY -> "Switched $what$why."
                 ChangeKind.LESSON -> "Lesson: ${reason.trim().trimEnd('.')}."
                 ChangeKind.SKILL -> "Saved a skill: $what$why."
-                ChangeKind.PATTERN -> "Saved a pattern: $what$why."
+                ChangeKind.PATTERN -> "Learned a shortcut: ${reason.trim().trimEnd('.')}."
                 ChangeKind.BLUEPRINT -> "Updated the $what blueprint$why."
                 ChangeKind.REVERT -> "Undid a ${about.name.lowercase()} change to $what$why."
                 ChangeKind.HEAL -> "Repaired $what$why."

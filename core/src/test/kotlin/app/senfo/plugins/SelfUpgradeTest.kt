@@ -49,11 +49,13 @@ class SelfUpgradeTest {
         assertEquals(listOf("I am listening"), phone.spoken)
         assertEquals(listOf("what's the weather"), phone.asked, "what the user said becomes the next request")
         assertTrue(s.timeline().any { it.kind == ChangeKind.PLUGIN && it.summary.contains("voice") })
-        assertTrue(model.requests.single().messages.single().content.contains("bridge.speech.listen"), "the writer sees the bridge blueprint")
+        val writes = model.requests.filter { r -> r.system.any { "You write capability plugins" in it.text } }
+        assertTrue(writes.single().messages.single().content.contains("bridge.speech.listen"), "the writer sees the bridge blueprint")
+        assertEquals(1, model.requests.count { r -> r.system.any { "You review a capability plugin" in it.text } }, "a clean-context reviewer checked it")
         // asking again uses the installed ability, no new model call
         s.ask("talk to me")
         repeat(100) { if (phone.spoken.size >= 2) return@repeat; delay(20) }
-        assertEquals(1, model.requests.size)
+        assertEquals(2, model.requests.size, "write + review once, then no more model calls")
         coroutineContext.cancelChildren()
     }
 }
