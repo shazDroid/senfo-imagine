@@ -23,6 +23,26 @@ data class Lesson(
 class LessonBook(private val db: SqlDb, private val clock: () -> Long = System::currentTimeMillis, private val rng: Random = Random.Default) {
     init { Schema.create(db) }
 
+    /** When set, every lesson status change is a node on the change graph, and undoing it there flips the status back. */
+    var changes: ChangeLog? = null
+        set(v) {
+            field = v
+            v?.onApply(ChangeKind.LESSON) { target, hash ->
+                val st = v.blob(hash) ?: "undone"
+                db.exec("UPDATE lessons SET status = ? WHERE id = ?", if (st == "absent") "undone" else st, target.removePrefix("lesson:"))
+            }
+        }
+
+    private fun logStatus(id: String, status: String, reason: String, author: Author, evidence: List<String> = emptyList()) {
+        val c = changes ?: return
+        val target = "lesson:$id"
+        c.seed(ChangeKind.LESSON, target, "absent", "before the lesson existed")
+        if (c.blob(c.head(target)) == status) return
+        c.markLive(c.propose(ChangeKind.LESSON, target, status, reason, evidence, author))
+    }
+
+    private fun quote(t: String) = "\u201c" + (if (t.length > 70) t.take(67) + "…" else t) + "\u201d"
+
     fun add(text: String, scope: String, traceIds: List<String>, source: String = "reflection", trusted: Boolean = true): Result<String> {
         val t = text.trim().removePrefix("-").trim().replace(Regex("\\s+"), " ")
         if (traceIds.isEmpty()) return Result.failure(IllegalArgumentException("a lesson must cite at least one trace"))
@@ -36,6 +56,7 @@ class LessonBook(private val db: SqlDb, private val clock: () -> Long = System::
         val id = "L" + UUID.randomUUID().toString().take(8)
         db.exec("INSERT INTO lessons(id, text, scope, trace_ids, wins, losses, status, created, last_used, source) VALUES(?,?,?,?,0,0,?,?,?,?)",
             id, t, scope.lowercase(), traceIds.joinToString(","), if (trusted) "trial" else "pending", clock(), clock(), source)
+        logStatus(id, if (trusted) "trial" else "pending", (if (trusted) "started trying " else "suggested ") + quote(t), Author.MAIN, traceIds)
         enforceCap()
         return Result.success(id)
     }
@@ -45,8 +66,17 @@ class LessonBook(private val db: SqlDb, private val clock: () -> Long = System::
     fun get(id: String) = db.query("SELECT * FROM lessons WHERE id = ?", id).firstOrNull()?.let(::toLesson)
 
     /** User approves a pending lesson, or undoes any lesson. */
-    fun approve(id: String) = db.exec("UPDATE lessons SET status = 'trial' WHERE id = ? AND status = 'pending'", id)
-    fun undo(id: String) = db.exec("UPDATE lessons SET status = 'undone' WHERE id = ?", id)
+    fun approve(id: String) {
+        val l = get(id) ?: return
+        if (l.status != "pending") return
+        db.exec("UPDATE lessons SET status = 'trial' WHERE id = ? AND status = 'pending'", id)
+        logStatus(id, "trial", "you approved " + quote(l.text), Author.USER)
+    }
+    fun undo(id: String) {
+        val l = get(id) ?: return
+        db.exec("UPDATE lessons SET status = 'undone' WHERE id = ?", id)
+        logStatus(id, "undone", "you switched off " + quote(l.text), Author.USER)
+    }
 
     /**
      * Lessons to inject for this request. Active ones that match the scope always go;
@@ -82,6 +112,7 @@ class LessonBook(private val db: SqlDb, private val clock: () -> Long = System::
                 else -> l.status
             }
             db.exec("UPDATE lessons SET wins = ?, losses = ?, status = ? WHERE id = ?", w.toLong(), lo.toLong(), status, id)
+            if (status != l.status) logStatus(id, status, (if (status == "active") "it helped $w times, so it is now always on: " else "it hurt $lo times, so it was dropped: ") + quote(l.text), Author.MAIN)
         }
     }
 
@@ -89,12 +120,13 @@ class LessonBook(private val db: SqlDb, private val clock: () -> Long = System::
     fun consolidate(): Int {
         var n = 0
         val now = clock()
-        live().filter { now - it.lastUsed > 30 * Memory.DAY }.forEach { db.exec("UPDATE lessons SET status = 'archived' WHERE id = ?", it.id); n++ }
+        live().filter { now - it.lastUsed > 30 * Memory.DAY }.forEach { db.exec("UPDATE lessons SET status = 'archived' WHERE id = ?", it.id); logStatus(it.id, "archived", "unused for 30 days: " + quote(it.text), Author.NIGHTLY); n++ }
         val keep = ArrayList<Lesson>()
         for (l in live().sortedByDescending { it.wins - it.losses }) {
             val twin = keep.firstOrNull { similar(it.text, l.text) > 0.7 }
             if (twin != null) {
                 db.exec("UPDATE lessons SET status = 'merged', trace_ids = trace_ids WHERE id = ?", l.id)
+                logStatus(l.id, "merged", "merged into a similar lesson: " + quote(twin.text), Author.NIGHTLY)
                 db.exec("UPDATE lessons SET wins = wins + ?, losses = losses + ? WHERE id = ?", l.wins.toLong(), l.losses.toLong(), twin.id)
                 n++
             } else keep += l

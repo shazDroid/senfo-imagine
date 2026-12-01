@@ -65,6 +65,19 @@ class ShellScreenshotsTest {
         Shots.render("shell-learned", frames = 30) {
             app.senfo.ui.shell.LearnedScreen(s.lessonsForScreen(), s.factsForScreen(), app.senfo.ui.shell.UsageStats(8, 7, 0, 0), {}, {}, {}, {})
         }
+        run {
+            // a small history: a pack tune, a lesson promoted, a lesson undone
+            val l1 = s.lessons.add("Use a Ring for daily goals instead of a progress bar", "fitness", listOf("t1")).getOrThrow()
+            s.lessons.add("Put the add button above the list, not below", "all", listOf("t2")).getOrThrow()
+            repeat(10) { s.lessons.record(listOf(l1), win = true) }
+            val bad = s.lessons.add("Always ask for the currency first", "money", listOf("t3")).getOrThrow()
+            s.timeline().first { it.target == "lesson:$bad" }.let { s.undoChange(it.id) }
+            val p = s.changes.propose(app.senfo.harness.ChangeKind.PLUGIN, "plugin:voice", "v1", "you said talk to me", author = app.senfo.harness.Author.MAIN)
+            s.changes.markLive(p, app.senfo.harness.GateReport(48, 48))
+        }
+        Shots.render("shell-timeline", frames = 30) {
+            app.senfo.ui.shell.LearnedScreen(s.lessonsForScreen(), s.factsForScreen(), app.senfo.ui.shell.UsageStats(8, 7, 0, 0), {}, {}, {}, {}, timeline = s.timeline(), startTab = 1)
+        }
         Shots.render("shell-settings", frames = 30) { app.senfo.ui.shell.SettingsScreen(s.settings.value, listOf("tmdb"), {}, {}, {}) }
         scope.cancel()
         assertTrue(home.length() > 10_000 && homeDark.length() > 10_000)

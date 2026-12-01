@@ -66,9 +66,12 @@ class Session(
     private val scriptFactory: () -> ScriptEngine? = { null },
     private val httpFactory: (SecretResolver) -> HttpFetcher? = { s -> OkHttpFetcher(secrets = s) },
     val scope: CoroutineScope,
-    private val packs: PackStore = PackStore(),
+    packStore: PackStore? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    /** The change graph: every self-change (pack, lesson, plugin, heal) with Undo. */
+    val changes = ChangeLog(memory.db, clock).also { lessons.changes = it }
+    private val packs: PackStore = packStore ?: PackStore(log = changes)
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<Settings> = _settings
     private val _apps = MutableStateFlow(memory.apps())
@@ -261,6 +264,9 @@ class Session(
     private fun refreshApps() { _apps.value = memory.apps() }
 
     // ---------- what Senfo learned ----------
+    fun notify(message: String) { _notices.tryEmit(message) }
+    fun timeline(limit: Int = 60) = changes.timeline(limit)
+    fun undoChange(id: String): Result<String> = changes.revert(id, "you tapped Undo on the timeline")
     fun lessonsForScreen() = lessons.all().filter { it.status in setOf("trial", "active", "pending") }
     fun undoLesson(id: String) = lessons.undo(id)
     fun approveLesson(id: String) = lessons.approve(id)

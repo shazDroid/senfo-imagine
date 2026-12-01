@@ -55,7 +55,8 @@ fun SenfoShell(session: Session, platform: ShellPlatform = NoShellPlatform, cloc
                         val stats = UsageStats(traces.size, traces.count { (it["intent"] as? String) == Intent.INSTANT.name },
                             traces.map { (it["tokens"] as? Number)?.toInt() ?: 0 }.sorted().let { if (it.isEmpty()) 0 else it[it.size / 2] }, 0)
                         LearnedScreen(remember(tick) { session.lessonsForScreen() }, remember(tick) { session.factsForScreen() }, stats, onBack = { screen = Screen.Home },
-                            onUndoLesson = { session.undoLesson(it); tick++ }, onApprove = { session.approveLesson(it); tick++ }, onForget = { session.forgetFact(it); tick++ })
+                            onUndoLesson = { session.undoLesson(it); tick++ }, onApprove = { session.approveLesson(it); tick++ }, onForget = { session.forgetFact(it); tick++ },
+                            timeline = remember(tick) { session.timeline() }, onUndoChange = { id -> session.undoChange(id).onFailure { e -> session.notify(e.message ?: "Could not undo") }; tick++ })
                     }
                     Screen.Settings -> SettingsScreen(settings, remember(tick) { session.vault.names() }, onBack = { screen = Screen.Home }, onSave = { session.updateSettings(it) },
                         onRemoveKey = { session.vault.remove(it); tick++ })
