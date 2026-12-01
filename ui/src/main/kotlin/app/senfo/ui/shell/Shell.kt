@@ -64,7 +64,9 @@ fun SenfoShell(session: Session, platform: ShellPlatform = NoShellPlatform, cloc
                             timeline = remember(tick) { session.timeline() }, onUndoChange = { id -> session.undoChange(id).onFailure { e -> session.notify(e.message ?: "Could not undo") }; tick++ })
                     }
                     Screen.Settings -> SettingsScreen(settings, remember(tick) { session.vault.names() }, onBack = { screen = Screen.Home }, onSave = { session.updateSettings(it) },
-                        onRemoveKey = { session.vault.remove(it); tick++ })
+                        onRemoveKey = { session.vault.remove(it); tick++ },
+                        modelKeys = remember(tick) { session.modelKeys().let { k -> mapOf("anthropic" to mask(k.anthropic), "openrouter" to mask(k.openrouter)) } },
+                        onSetModelKey = { p, k -> session.setModelKey(p, k).also { tick++ } }, onTestModelKey = { session.testModelKey(it) })
                 }
             }
             if (safeMode && screen == Screen.Home) SafeModeBanner(Modifier.align(Alignment.TopCenter).padding(top = 72.dp, start = Senfo.Margin, end = Senfo.Margin),
@@ -92,3 +94,6 @@ fun SafeModeBanner(modifier: Modifier = Modifier, onRepair: () -> Unit, onReset:
         }
     }
 }
+
+/** "sk-ant-…a1B2": enough to recognise a key, never enough to use it. */
+fun mask(key: String?): String? = key?.takeIf { it.isNotBlank() }?.let { it.take(7) + "…" + it.takeLast(4) }

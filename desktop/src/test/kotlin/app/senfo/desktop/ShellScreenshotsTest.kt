@@ -78,7 +78,7 @@ class ShellScreenshotsTest {
         Shots.render("shell-timeline", frames = 30) {
             app.senfo.ui.shell.LearnedScreen(s.lessonsForScreen(), s.factsForScreen(), app.senfo.ui.shell.UsageStats(8, 7, 0, 0), {}, {}, {}, {}, timeline = s.timeline(), startTab = 1)
         }
-        Shots.render("shell-settings", frames = 30) { app.senfo.ui.shell.SettingsScreen(s.settings.value, listOf("tmdb"), {}, {}, {}) }
+        Shots.render("shell-settings", frames = 30) { app.senfo.ui.shell.SettingsScreen(s.settings.value.copy(proxyUrl = ""), listOf("tmdb"), {}, {}, {}, modelKeys = mapOf("anthropic" to "sk-ant-…x7Qa", "openrouter" to null)) }
         scope.cancel()
         assertTrue(home.length() > 10_000 && homeDark.length() > 10_000)
     }

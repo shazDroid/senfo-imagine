@@ -15,6 +15,7 @@ dependencies {
     testImplementation("org.xerial:sqlite-jdbc:3.49.1.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     implementation("io.github.dokar3:quickjs-kt:1.0.3")
+    implementation("com.anthropic:anthropic-java:3.3.0")
 }
 
 tasks.test { useJUnitPlatform() }

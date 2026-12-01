@@ -33,8 +33,12 @@ data class Settings(
     val deviceId: String = "dev-" + UUID.randomUUID().toString().take(12),
     val dark: Boolean? = null,
     val kidMode: Boolean = false,
+    /** The user saved their own Anthropic or OpenRouter key in Settings (the keys themselves live in the vault). */
+    val hasModelKeys: Boolean = false,
 ) {
-    val configured get() = proxyUrl.startsWith("https://") || proxyUrl.startsWith("http://10.0.2.2") || proxyUrl.startsWith("http://localhost")
+    val proxyConfigured get() = proxyUrl.startsWith("https://") || proxyUrl.startsWith("http://10.0.2.2") || proxyUrl.startsWith("http://localhost")
+    /** Either a Senfo proxy or the user's own keys: both can make apps. */
+    val configured get() = proxyConfigured || hasModelKeys
 }
 
 sealed interface Gen {
@@ -115,7 +119,47 @@ class Session(
     private var lastGenAt = 0L
     private var saveJob: Job? = null
 
-    private fun makeAgent(s: Settings) = Agent(modelFor(s), pack = { if (_safeMode.value) HarnessPack.default else packs.active }, traces = memory.traceSink, clock = clock)
+    /**
+     * Which model client to use: the Senfo proxy when one is set (keys stay on the server), otherwise the
+     * user's own keys straight from the phone.
+     */
+    private fun model(s: Settings): ModelClient {
+        if (s.proxyConfigured) return modelFor(s)
+        val keys = modelKeys()
+        return if (keys.any) DirectModelClient(keys) else modelFor(s)
+    }
+
+    /** What generated apps may resolve: their own service keys, never the model keys. */
+    private val appSecrets = SecretResolver { n -> if (ModelKeys.isReserved(n)) null else vault.secret(n) }
+
+    fun modelKeys() = ModelKeys(vault.secret(ModelKeys.ANTHROPIC), vault.secret(ModelKeys.OPENROUTER))
+
+    /** Saves (or with a blank key, removes) the user's own model key. Returns a reason if the key looks wrong. */
+    fun setModelKey(provider: String, key: String): String? {
+        val name = when (provider) { "anthropic" -> ModelKeys.ANTHROPIC; "openrouter" -> ModelKeys.OPENROUTER; else -> return "unknown provider" }
+        val k = key.trim()
+        if (k.isEmpty()) vault.remove(name)
+        else {
+            if (provider == "anthropic" && !k.startsWith("sk-ant-")) return "Anthropic keys start with sk-ant-"
+            if (provider == "openrouter" && !k.startsWith("sk-or-")) return "OpenRouter keys start with sk-or-"
+            if (k.length < 20 || k.any { it.isWhitespace() }) return "That doesn't look like a whole key"
+            vault.put(name, k)
+        }
+        memory.log("model_key_" + (if (k.isEmpty()) "removed" else "saved"), null, mapOf("provider" to provider))
+        _settings.value = _settings.value.copy(hasModelKeys = modelKeys().any)
+        agent = makeAgent(_settings.value)
+        return null
+    }
+
+    /** Sends a tiny request with the saved key. Null means it works. */
+    suspend fun testModelKey(provider: String): String? {
+        val k = modelKeys()
+        val only = if (provider == "anthropic") ModelKeys(k.anthropic, null) else ModelKeys(null, k.openrouter)
+        if (!only.any) return "No key saved"
+        return DirectModelClient(only).check()
+    }
+
+    private fun makeAgent(s: Settings) = Agent(model(s), pack = { if (_safeMode.value) HarnessPack.default else packs.active }, traces = memory.traceSink, clock = clock)
 
     private fun memoryContext(): MemoryContext = if (!_safeMode.value) MemoryContextImpl(memory, lessons) else object : MemoryContext {
         override fun capsule(query: String, maxTokens: Int) = memory.capsule(query, maxTokens)
@@ -168,12 +212,12 @@ class Session(
         val d = Settings()
         return Settings(memory.kv("proxyUrl") ?: d.proxyUrl, memory.kv("appToken") ?: d.appToken,
             memory.kv("deviceId") ?: d.deviceId.also { memory.kv("deviceId", it) },
-            memory.kv("dark")?.toBooleanStrictOrNull(), memory.kv("kidMode") == "true")
+            memory.kv("dark")?.toBooleanStrictOrNull(), memory.kv("kidMode") == "true", hasModelKeys = modelKeys().any)
     }
 
     fun updateSettings(s: Settings) {
         memory.kv("proxyUrl", s.proxyUrl.trim()); memory.kv("appToken", s.appToken.trim()); memory.kv("dark", s.dark?.toString()); memory.kv("kidMode", s.kidMode.toString())
-        _settings.value = s.copy(proxyUrl = s.proxyUrl.trim(), appToken = s.appToken.trim())
+        _settings.value = s.copy(proxyUrl = s.proxyUrl.trim(), appToken = s.appToken.trim(), hasModelKeys = modelKeys().any)
         agent = makeAgent(_settings.value)
     }
 
@@ -191,7 +235,7 @@ class Session(
         val saved = memory.appRefs()
         val pre = agent.router.route(ask, openProgram, saved)
         if (pre.intent != Intent.INSTANT && !_settings.value.configured) {
-            _gen.value = Gen.Failed(text, "Add your Senfo server in Settings to make new apps. The ready-made ones work offline.", "not_configured")
+            _gen.value = Gen.Failed(text, "Add your Anthropic or OpenRouter key (or a Senfo server) in Settings to make new apps. The ready-made ones work offline.", "not_configured")
             return
         }
         _gen.value = Gen.Working(text, statusFor(pre), 0, pre.intent)
@@ -248,9 +292,9 @@ class Session(
         val prev = lastGen
         if (isEdit && prev != null && prev.first == id && clock() - lastGenAt < 3 * 60_000 && prev.second.intent != Intent.EDIT) {
             lessons.record(prev.second.lessonIds, win = false)
-            scope.launch { runCatching { Reflector(modelFor(_settings.value), lessons).reflect(prev.second, text) } }
+            scope.launch { runCatching { Reflector(model(_settings.value), lessons).reflect(prev.second, text) } }
         } else if (ev.trace.repairs > 0 && !isEdit) {
-            scope.launch { runCatching { Reflector(modelFor(_settings.value), lessons).reflect(ev.trace, null) } }
+            scope.launch { runCatching { Reflector(model(_settings.value), lessons).reflect(ev.trace, null) } }
         }
         lastGen = id to ev.trace; lastGenAt = clock()
         val rt = if (isEdit) current!!.runtime.also { it.update(p) } else (_open.value?.takeIf { it.draft }?.runtime?.also { it.update(p) } ?: runtime(p, null))
@@ -277,19 +321,19 @@ class Session(
         }
         if (!UpgradeIntent.isUpgrade(text)) return false
         if (!_settings.value.configured) {
-            _gen.value = Gen.Failed(text, "Add your Senfo server in Settings so I can upgrade myself.", "not_configured")
+            _gen.value = Gen.Failed(text, "Add your Anthropic or OpenRouter key in Settings so I can upgrade myself.", "not_configured")
             return true
         }
         _gen.value = Gen.Working(text, "Upgrading myself", 0, null)
         job = scope.launch {
-            val model = ModelPluginWriter(modelFor(_settings.value), rules = packs.active.prompt("plugin").ifBlank { ModelPluginWriter.RULES })
+            val model = ModelPluginWriter(model(_settings.value), rules = packs.active.prompt("plugin").ifBlank { ModelPluginWriter.RULES })
             var tries = 0
             val writer = PluginWriter { req, ctx, fb ->
                 tries++
                 _gen.value = Gen.Working(text, if (tries == 1) "Writing the upgrade" else "Fixing what the tests found", 0, null)
                 model.write(req, ctx, fb).also { _gen.value = Gen.Working(text, "Testing it safely", 0, null) }
             }
-            pl.reviewer = ModelPluginReviewer(modelFor(_settings.value), tier = "fast", budget = HelperBudget())
+            pl.reviewer = ModelPluginReviewer(model(_settings.value), tier = "fast", budget = HelperBudget())
             var result = pl.upgrade(text, writer, Author.MAIN)
             if (result is UpgradeResult.NeedsPermission) {
                 val ok = result.permissions.all { host.request(it, "so ${result.plugin.title} can work") }
@@ -360,7 +404,7 @@ class Session(
 
     // ---------- keys and permissions ----------
     fun saveKey(service: String, key: String): Boolean {
-        if (!KeyGuides.looksValid(service, key)) return false
+        if (ModelKeys.isReserved(service) || !KeyGuides.looksValid(service, key)) return false
         vault.put(service, key.trim())
         memory.log("key_saved", _open.value?.id, mapOf("service" to service))
         _open.value?.let { o -> o.runtime.update(o.program); _open.value = o.copy(missingKeys = o.missingKeys - service) }
@@ -376,7 +420,7 @@ class Session(
     }
 
     private fun runtime(p: Program, saved: Map<String, Any?>?): AppRuntime =
-        AppRuntime(p, host, memory.datasets, httpFactory(vault), scriptFactory(), memory.ports, CoroutineScope(SupervisorJob() + Dispatchers.Default)).also { it.start(saved) }
+        AppRuntime(p, host, memory.datasets, httpFactory(appSecrets), scriptFactory(), memory.ports, CoroutineScope(SupervisorJob() + Dispatchers.Default)).also { it.start(saved) }
 
     private fun wireSaving(id: String, rt: AppRuntime) {
         rt.onStateChanged = { st ->
