@@ -11,11 +11,23 @@ android {
     defaultConfig {
         applicationId = "app.senfo.imagine"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
         // Default server for debug builds; users change it in Settings. Never a key.
         buildConfigField("String", "DEFAULT_PROXY", "\"${providers.gradleProperty("senfo.proxyUrl").getOrElse("")}\"")
+    }
+
+    // Release signing comes from the environment (CI secrets or a local keystore), never from the repo.
+    // Without it, release builds fall back to the debug key so they still build, and say so.
+    val ks = System.getenv("SENFO_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (ks != null) create("release") {
+            storeFile = ks
+            storePassword = System.getenv("SENFO_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("SENFO_KEY_ALIAS")
+            keyPassword = System.getenv("SENFO_KEY_PASSWORD") ?: System.getenv("SENFO_KEYSTORE_PASSWORD")
+        }
     }
 
     buildFeatures {
@@ -27,7 +39,10 @@ android {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug") // replace with a real key before publishing
+            isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug").also {
+                logger.warn("Senfo: SENFO_KEYSTORE_FILE not set, release build is signed with the debug key (not for the Play Store).")
+            }
         }
     }
 

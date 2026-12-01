@@ -26,7 +26,7 @@ import app.senfo.ui.theme.*
 fun AppScreen(
     open: OpenApp?, gen: Gen, platform: ShellPlatform,
     onBack: () -> Unit, onEdit: (String) -> Unit, onUndo: () -> Unit, onPin: () -> Unit, onDismiss: () -> Unit, onCancel: () -> Unit,
-    onSaveKey: (String, String) -> Boolean, onOpenUrl: (String) -> Unit, pinned: Boolean = false,
+    onSaveKey: (String, String) -> Boolean, onOpenUrl: (String) -> Unit, pinned: Boolean = false, onSettings: () -> Unit = {},
 ) {
     val working = gen as? Gen.Working
     // the app's skin (e.g. "fluent", "neon") restyles the whole screen, not just the app's cards
@@ -54,7 +54,7 @@ fun AppScreen(
         }
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(110.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.bg.copy(alpha = 0f), c.bg))))
         Column(Modifier.align(Alignment.BottomCenter).padding(Senfo.Margin), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            (gen as? Gen.Failed)?.let { f -> ErrorCard(f, onRetry = { onDismiss(); onEdit(f.ask) }, onDismiss = onDismiss) }
+            (gen as? Gen.Failed)?.let { f -> ErrorCard(f, onRetry = { onDismiss(); onEdit(f.ask) }, onDismiss = onDismiss, onSettings = { onDismiss(); onSettings() }) }
             PromptBar(if (open?.id != null) "Change anything… “make it pink”, “add a chart”" else "Describe your app…", working != null, platform, onSend = onEdit)
         }
     }
@@ -62,7 +62,7 @@ fun AppScreen(
 }
 
 @Composable
-fun ErrorCard(f: Gen.Failed, onRetry: () -> Unit, onDismiss: () -> Unit) {
+fun ErrorCard(f: Gen.Failed, onRetry: () -> Unit, onDismiss: () -> Unit, onSettings: () -> Unit = {}) {
     val c = LocalSenfoColors.current
     Column(Modifier.fillMaxWidth().clip(Senfo.ItemShape).background(if (c.dark) Color(0xFF3A1F27) else Color(0xFFFFE8EC)).padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.Top) {
@@ -73,6 +73,7 @@ fun ErrorCard(f: Gen.Failed, onRetry: () -> Unit, onDismiss: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (f.code != "not_configured" && f.code != "refusal") SmallButton("Retry", text = true, onClick = onRetry)
             SmallButton("OK", text = true, onClick = onDismiss)
+            if (f.code == "not_configured" || f.code == "auth" || f.code == "budget") SmallButton(if (f.code == "not_configured") "Add a key" else "Open Settings", filled = true, onClick = onSettings)
         }
     }
 }

@@ -49,7 +49,7 @@ val Suggestions = listOf(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HomeScreen(apps: List<SavedApp>, now: Long, hour: Int, busy: Boolean, platform: ShellPlatform, onAsk: (String) -> Unit, onOpen: (String) -> Unit, onLearned: () -> Unit, onSettings: () -> Unit, onLongPress: (SavedApp) -> Unit = {}) {
+fun HomeScreen(apps: List<SavedApp>, now: Long, hour: Int, busy: Boolean, platform: ShellPlatform, onAsk: (String) -> Unit, onOpen: (String) -> Unit, onLearned: () -> Unit, onSettings: () -> Unit, onLongPress: (SavedApp) -> Unit = {}, needsSetup: Boolean = false) {
     val c = LocalSenfoColors.current
     Box(Modifier.fillMaxSize().background(c.bg)) {
         LazyVerticalStaggeredGrid(
@@ -60,6 +60,7 @@ fun HomeScreen(apps: List<SavedApp>, now: Long, hour: Int, busy: Boolean, platfo
             verticalItemSpacing = 12.dp,
         ) {
             item(span = StaggeredGridItemSpan.FullLine) { Header(hour, onLearned, onSettings) }
+            if (needsSetup) item(span = StaggeredGridItemSpan.FullLine) { SetupCard(onSettings) }
             item(span = StaggeredGridItemSpan.FullLine) { SectionTitle("Try something", Modifier.padding(top = 8.dp)) }
             item(span = StaggeredGridItemSpan.FullLine) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -116,6 +117,20 @@ private fun IdeaCard(s: Suggestion, color: Color, onClick: () -> Unit) {
             Spacer(Modifier.weight(1f))
             Text(s.label, color = fg, style = SenfoType.label, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** First run: ready-made apps work now; new apps need a model key. One card, one button, no wizard. */
+@Composable
+fun SetupCard(onSettings: () -> Unit) {
+    val c = LocalSenfoColors.current
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).lifted(Senfo.CardShape, c.dark).clip(Senfo.CardShape).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Glyph("key-round", 22.dp, Color(0xFF6C4DFF))
+            Text("Connect a model to make new apps", style = SenfoType.heading, color = c.ink)
+        }
+        Text("Paste an Anthropic or OpenRouter key in Settings. It stays encrypted on this phone and apps never see it. Ready-made apps like Weather and Calculator already work.", style = SenfoType.bodySmall, color = c.muted)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { SmallButton("Add a key", filled = true, onClick = onSettings) }
     }
 }
 

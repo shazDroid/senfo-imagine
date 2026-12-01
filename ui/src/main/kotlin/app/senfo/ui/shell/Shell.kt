@@ -49,12 +49,13 @@ fun SenfoShell(session: Session, platform: ShellPlatform = NoShellPlatform, cloc
                 when (s) {
                     Screen.Home -> HomeScreen(apps, clock(), hourOfDay(), gen is Gen.Working, platform,
                         onAsk = { session.ask(it); screen = Screen.App }, onOpen = { session.openApp(it); screen = Screen.App },
-                        onLearned = { screen = Screen.Learned }, onSettings = { screen = Screen.Settings })
+                        onLearned = { screen = Screen.Learned }, onSettings = { screen = Screen.Settings }, needsSetup = !settings.configured)
                     Screen.App -> AppScreen(open, gen, platform,
                         onBack = { session.close(); screen = Screen.Home }, onEdit = { session.ask(it) }, onUndo = { session.undoLast() },
                         onPin = { open?.id?.let { id -> session.pin(id, apps.firstOrNull { it.id == id }?.pinned != true) } },
                         onDismiss = { session.dismissError(); if (open == null) screen = Screen.Home }, onCancel = { session.cancel(); if (session.open.value == null) screen = Screen.Home },
-                        onSaveKey = session::saveKey, onOpenUrl = openUrl, pinned = apps.firstOrNull { it.id == open?.id }?.pinned == true)
+                        onSaveKey = session::saveKey, onOpenUrl = openUrl, pinned = apps.firstOrNull { it.id == open?.id }?.pinned == true,
+                        onSettings = { session.close(); screen = Screen.Settings })
                     Screen.Learned -> {
                         val traces = remember(tick) { session.recentTraces(200) }
                         val stats = UsageStats(traces.size, traces.count { (it["intent"] as? String) == Intent.INSTANT.name },

@@ -62,6 +62,10 @@ class ShellScreenshotsTest {
         keyed.ask("popular movies from tmdb"); keyed.settle()
         Shots.render("shell-key", frames = 40) { SenfoShell(keyed) }
 
+        // First run: no key, no server. Home shows one setup card.
+        val fresh = Session(Memory(JdbcSqlDb.memory()), LessonBook(JdbcSqlDb.memory()), host, MemoryVault(), { FakeModelClient { "" } }, httpFactory = { null }, scope = scope)
+        Shots.render("shell-first-run", frames = 40) { SenfoShell(fresh, hourOfDay = { 10 }) }
+
         Shots.render("shell-learned", frames = 30) {
             app.senfo.ui.shell.LearnedScreen(s.lessonsForScreen(), s.factsForScreen(), app.senfo.ui.shell.UsageStats(8, 7, 0, 0), {}, {}, {}, {})
         }

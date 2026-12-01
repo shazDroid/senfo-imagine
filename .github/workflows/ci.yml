@@ -79,8 +79,26 @@ jobs:
         run: |
           grep -E '^e: file://' build-log.txt | sed -E 's#^e: file://([^:]+):([0-9]+):([0-9]+) (.*)#::error file=\1,line=\2,col=\3::\4#' | sed "s#$GITHUB_WORKSPACE/##" | head -50 || true
           grep -E '^(ERROR|error):|What went wrong' -A14 build-log.txt | grep -v '^\s*at ' | head -60 | sed 's/^/::error::/' || true
+      - name: Release build (R8 shrunk APK + Play bundle)
+        env:
+          KEYSTORE_B64: ${{ secrets.SENFO_KEYSTORE_B64 }}
+          SENFO_KEYSTORE_PASSWORD: ${{ secrets.SENFO_KEYSTORE_PASSWORD }}
+          SENFO_KEY_ALIAS: ${{ secrets.SENFO_KEY_ALIAS }}
+          SENFO_KEY_PASSWORD: ${{ secrets.SENFO_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/senfo.jks"; export SENFO_KEYSTORE_FILE="$RUNNER_TEMP/senfo.jks"; fi
+          ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace 2>&1 | tee -a build-log.txt
       - uses: actions/upload-artifact@v4
         if: success()
         with:
           name: senfo-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: senfo-release
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/mapping/release/mapping.txt
