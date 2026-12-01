@@ -38,9 +38,10 @@ import app.senfo.ui.theme.*
 fun Pressable(modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "press")
+    val s by animateFloatAsState(if (pressed) 0.96f else 1f, spring(dampingRatio = 0.6f, stiffness = 700f), label = "press")
     val haptic = LocalHapticFeedback.current
-    Box(modifier.graphicsLayer { scaleX = s; scaleY = s }.clickable(src, indication = null, enabled = enabled) {
+    // Material state layer (ripple) plus a small springy squeeze
+    Box(modifier.graphicsLayer { scaleX = s; scaleY = s }.clickable(src, indication = androidx.compose.foundation.LocalIndication.current, enabled = enabled, role = androidx.compose.ui.semantics.Role.Button) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick()
     }, contentAlignment = Alignment.Center, content = content)
 }
@@ -62,9 +63,9 @@ fun SButton(p: Props, m: Modifier) {
     mod = mod.heightIn(min = 50.dp).clip(Senfo.PillShape).background(if (enabled) bg else c.line)
     if (style.startsWith("outline")) mod = mod.border(1.5.dp, mood.seed, Senfo.PillShape)
     Pressable(mod, enabled, onClick = { p.fire("on") }) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            p.strOrNull("icon")?.let { Text(it, fontSize = 17.sp) }
-            Text(p.str("label", "OK"), style = SenfoType.body, fontWeight = FontWeight.Bold, color = if (enabled) fg else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            p.strOrNull("icon")?.let { Text(it, fontSize = 18.sp) }
+            Text(p.str("label", "OK"), style = SenfoType.label.copy(fontSize = 15.sp), fontWeight = FontWeight.Bold, color = if (enabled) fg else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -103,7 +104,7 @@ fun SInput(p: Props, m: Modifier) {
             keyboardOptions = KeyboardOptions(keyboardType = when (type) { "number" -> KeyboardType.Decimal; "email" -> KeyboardType.Email; "password" -> KeyboardType.Password; "phone" -> KeyboardType.Phone; else -> KeyboardType.Text },
                 imeAction = if (type == "multiline") ImeAction.Default else ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { p.fire("onSubmit") }),
-            modifier = Modifier.fillMaxWidth().clip(Senfo.ItemShape).background(mood.soft).padding(horizontal = 16.dp, vertical = 15.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Senfo.SmallShape).background(mood.soft).padding(horizontal = 16.dp, vertical = 16.dp),
             decorationBox = { inner ->
                 Box { if (text.isEmpty()) Text(p.str("hint", if (type == "number") "0" else "Type here…"), style = SenfoType.body, color = c.muted.copy(alpha = 0.7f)); inner() }
             },
@@ -176,10 +177,17 @@ fun SChips(p: Props, m: Modifier) {
         p.list("options").forEach { o ->
             val v = optionValue(o)
             val on = selected.any { Values.equal(it, v) }
-            Pressable(Modifier.clip(Senfo.PillShape).background(if (on) mood.seed else mood.soft), onClick = {
+            // Material 3 filter chip: 32dp, 8dp corners, outlined until selected, then tonal with a check
+            Pressable(Modifier.height(32.dp).clip(Senfo.ChipShape).background(if (on) mood.container else Color.Transparent)
+                .border(1.dp, if (on) mood.container else androidx.compose.material3.MaterialTheme.colorScheme.outline, Senfo.ChipShape), onClick = {
                 val nv: Any? = if (multi) (if (on) selected.filterNot { Values.equal(it, v) } else selected + v) else v
                 p.assignBind(nv); p.fire("on", mapOf("value" to v))
-            }) { Text(optionLabel(o), Modifier.padding(horizontal = 16.dp, vertical = 9.dp), style = SenfoType.body, fontWeight = FontWeight.SemiBold, color = if (on) mood.onSeed else c.ink) }
+            }) {
+                Row(Modifier.padding(start = if (on) 8.dp else 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (on) { androidx.compose.material3.Icon(app.senfo.ui.theme.SenfoIcons.Check, null, tint = mood.onContainer, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
+                    Text(optionLabel(o), style = SenfoType.label, color = if (on) mood.onContainer else c.ink)
+                }
+            }
         }
     }
 }
@@ -189,11 +197,11 @@ fun SStepper(p: Props, m: Modifier) {
     val mood = LocalMood.current; val c = LocalSenfoColors.current
     val v = Values.num(p.bound()); val step = p.num("step", 1.0)
     val min = p.num("min", Double.NEGATIVE_INFINITY); val max = p.num("max", Double.POSITIVE_INFINITY)
-    Row(m.fillMaxWidth().clip(Senfo.ItemShape).background(LocalMood.current.soft).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(p.str("label"), style = SenfoType.body, color = c.ink, modifier = Modifier.weight(1f).padding(start = 6.dp))
-        Pressable(Modifier.size(40.dp).clip(CircleShape).background(mood.container), enabled = v - step >= min, onClick = { p.assignBind((v - step).coerceAtLeast(min)) }) { Text("−", fontSize = 22.sp, color = mood.onContainer) }
+    Row(m.fillMaxWidth().heightIn(min = 64.dp).clip(Senfo.ItemShape).background(LocalMood.current.soft).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(p.str("label"), style = SenfoType.body, color = c.ink, modifier = Modifier.weight(1f).padding(start = 8.dp))
+        Pressable(Modifier.size(48.dp).clip(CircleShape).background(mood.container), enabled = v - step >= min, onClick = { p.assignBind((v - step).coerceAtLeast(min)) }) { Text("−", fontSize = 22.sp, color = mood.onContainer) }
         Text(Values.fmtNum(v), style = SenfoType.title, color = c.ink, modifier = Modifier.widthIn(min = 56.dp), textAlign = TextAlign.Center)
-        Pressable(Modifier.size(40.dp).clip(CircleShape).background(mood.seed), enabled = v + step <= max, onClick = { p.assignBind((v + step).coerceAtMost(max)) }) { Text("+", fontSize = 22.sp, color = mood.onSeed) }
+        Pressable(Modifier.size(48.dp).clip(CircleShape).background(mood.seed), enabled = v + step <= max, onClick = { p.assignBind((v + step).coerceAtMost(max)) }) { Text("+", fontSize = 22.sp, color = mood.onSeed) }
     }
 }
 

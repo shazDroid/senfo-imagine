@@ -62,7 +62,7 @@ fun SenfoShell(session: Session, platform: ShellPlatform = NoShellPlatform, cloc
                 }
             }
             notice?.let { n ->
-                Text(n, color = Color.White, style = SenfoType.caption, modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp).clip(Senfo.PillShape).background(Color(0xE015171C)).padding(horizontal = 16.dp, vertical = 10.dp))
+                Snack(n, Modifier.align(Alignment.BottomCenter).padding(start = Senfo.Margin, end = Senfo.Margin, bottom = 88.dp))
             }
         }
     }

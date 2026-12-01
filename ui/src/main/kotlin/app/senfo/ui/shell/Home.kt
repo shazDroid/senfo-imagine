@@ -55,43 +55,44 @@ fun HomeScreen(apps: List<SavedApp>, now: Long, hour: Int, busy: Boolean, platfo
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = Senfo.Margin, end = Senfo.Margin, top = 0.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalItemSpacing = 12.dp,
         ) {
             item(span = StaggeredGridItemSpan.FullLine) { Header(hour, onLearned, onSettings) }
-            item(span = StaggeredGridItemSpan.FullLine) { SectionTitle("Try something", Modifier.padding(top = 4.dp)) }
+            item(span = StaggeredGridItemSpan.FullLine) { SectionTitle("Try something", Modifier.padding(top = 8.dp)) }
             item(span = StaggeredGridItemSpan.FullLine) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Suggestions.forEachIndexed { i, s -> IdeaCard(s, Senfo.Palette[i % Senfo.Palette.size]) { onAsk(s.ask) } }
                 }
             }
             if (apps.isEmpty()) item(span = StaggeredGridItemSpan.FullLine) { EmptyHome() }
             else {
-                item(span = StaggeredGridItemSpan.FullLine) { SectionTitle("Your apps", Modifier.padding(top = 12.dp), trailing = "${apps.size} saved") }
+                item(span = StaggeredGridItemSpan.FullLine) { SectionTitle("Your apps", Modifier.padding(top = 16.dp), trailing = "${apps.size} saved") }
                 items(apps, key = { it.id }) { a -> AppTile(a, now, onClick = { onOpen(a.id) }) }
             }
         }
         // fade the grid out under the prompt bar
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(110.dp).background(Brush.verticalGradient(listOf(c.bg.copy(alpha = 0f), c.bg))))
-        PromptBar("Make anything… a game, a tracker, a lesson", busy, platform, Modifier.align(Alignment.BottomCenter).padding(16.dp), onSend = onAsk)
+        PromptBar("Make anything…", busy, platform, Modifier.align(Alignment.BottomCenter).padding(Senfo.Margin), onSend = onAsk)
     }
 }
 
 @Composable
 private fun Header(hour: Int, onLearned: () -> Unit, onSettings: () -> Unit) {
     val c = LocalSenfoColors.current
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(Brand), contentAlignment = Alignment.Center) { Text("✦", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.width(10.dp))
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(Brand), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Icon(SenfoIcons.Sparkle, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(12.dp))
             Text("senfo", style = SenfoType.title, color = c.ink, modifier = Modifier.weight(1f))
-            RoundIcon("🧠", onClick = onLearned)
-            Spacer(Modifier.width(8.dp))
-            RoundIcon("⚙️", onClick = onSettings)
+            IconBtn(SenfoIcons.Bulb, "What Senfo learned", tint = c.muted, onClick = onLearned)
+            IconBtn(SenfoIcons.Settings, "Settings", tint = c.muted, modifier = Modifier.offset(x = 4.dp), onClick = onSettings)
         }
-        Spacer(Modifier.height(26.dp))
-        Text(greeting(hour) + " 👋", style = SenfoType.body.copy(fontWeight = FontWeight.Medium), color = c.muted)
+        Spacer(Modifier.height(16.dp))
+        Text(greeting(hour) + " 👋", style = SenfoType.body, color = c.muted)
         Spacer(Modifier.height(4.dp))
         val title = buildAnnotatedString {
             append("What should we\n")
@@ -109,11 +110,11 @@ private fun IdeaCard(s: Suggestion, color: Color, onClick: () -> Unit) {
     val hsl = Hsl.of(color)
     val bg = if (c.dark) hsl.copy(s = hsl.s * 0.5f, l = 0.2f).toColor() else hsl.copy(s = (hsl.s * 0.9f).coerceAtMost(0.85f), l = 0.92f).toColor()
     val fg = if (c.dark) hsl.copy(l = 0.86f).toColor() else hsl.copy(s = hsl.s * 0.8f, l = 0.22f).toColor()
-    Pressable(Modifier.width(118.dp).height(124.dp).clip(Senfo.CardShape).background(bg), onClick = onClick) {
-        Column(Modifier.fillMaxSize().padding(14.dp)) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = if (c.dark) 0.12f else 0.75f)), contentAlignment = Alignment.Center) { Text(s.icon, fontSize = 22.sp) }
+    Pressable(Modifier.width(120.dp).height(128.dp).clip(Senfo.CardShape).background(bg), onClick = onClick) {
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = if (c.dark) 0.12f else 0.75f)), contentAlignment = Alignment.Center) { Text(s.icon, fontSize = 20.sp) }
             Spacer(Modifier.weight(1f))
-            Text(s.label, color = fg, style = SenfoType.caption.copy(fontSize = 14.sp, lineHeight = 18.sp), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(s.label, color = fg, style = SenfoType.label, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -136,19 +137,19 @@ fun AppTile(a: SavedApp, now: Long, onClick: () -> Unit) {
     val mood = remember(a.color, c.dark) { Mood.from(a.color, c.dark, a.title.hashCode()) }
     val tall = (a.title.hashCode() and 3)
     val linked = a.signature.contains("ports:")
-    Pressable(Modifier.fillMaxWidth().heightIn(min = (150 + tall * 30).dp).clip(Senfo.CardShape).background(mood.container).drawBehind {
+    Pressable(Modifier.fillMaxWidth().heightIn(min = (152 + tall * 32).dp).clip(Senfo.HeroShape).background(mood.container).drawBehind {
         drawCircle(mood.seed.copy(alpha = 0.16f), radius = size.width * 0.42f, center = Offset(size.width * 0.98f, size.height * 0.02f))
         drawCircle(Color.White.copy(alpha = if (c.dark) 0.04f else 0.35f), radius = size.width * 0.22f, center = Offset(size.width * 0.86f, size.height * 0.16f))
     }, onClick = onClick) {
-        Column(Modifier.fillMaxWidth().heightIn(min = (150 + tall * 30).dp).padding(14.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(min = (152 + tall * 32).dp).padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Box(Modifier.size(52.dp).lifted(RoundedCornerShape(18.dp), c.dark, 6.dp).clip(RoundedCornerShape(18.dp)).background(if (c.dark) c.surface else Color.White), contentAlignment = Alignment.Center) {
-                    Text(a.icon ?: "✨", fontSize = 28.sp)
+                Box(Modifier.size(48.dp).lifted(RoundedCornerShape(16.dp), c.dark, 2.dp).clip(RoundedCornerShape(16.dp)).background(if (c.dark) c.surface else Color.White), contentAlignment = Alignment.Center) {
+                    Text(a.icon ?: "✨", fontSize = 26.sp)
                 }
                 Spacer(Modifier.weight(1f))
                 if (a.pinned) Text("📌", fontSize = 14.sp)
             }
-            Spacer(Modifier.weight(1f).heightIn(min = 14.dp))
+            Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
             Text(a.title, color = mood.onContainer, style = SenfoType.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
             a.request?.takeIf { tall >= 2 && it.isNotBlank() && !it.trim().equals(a.title, ignoreCase = true) }?.let {
                 Text("“${it.trim()}”", color = mood.onContainer.copy(alpha = 0.62f), style = SenfoType.caption, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))

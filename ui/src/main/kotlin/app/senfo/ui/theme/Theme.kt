@@ -48,9 +48,17 @@ object Senfo {
         Color(0xFFFF5C8A), Color(0xFF2ECC71), Color(0xFFA66CFF), Color(0xFFFF9F1C), Color(0xFF17C3B2),
     )
 
-    val CardShape = RoundedCornerShape(26.dp)
+    // Material 3 shape scale: small 8, medium 12, large 16, large-increased 20, extra-large 28, full.
+    val HeroShape = RoundedCornerShape(28.dp)
+    val CardShape = RoundedCornerShape(20.dp)
     val ItemShape = RoundedCornerShape(16.dp)
+    val SmallShape = RoundedCornerShape(12.dp)
+    val ChipShape = RoundedCornerShape(8.dp)
     val PillShape = RoundedCornerShape(50)
+
+    /** Material 3 layout: 4dp grid, 16dp screen margins, 48dp minimum touch target. */
+    val Margin = 16.dp
+    val Touch = 48.dp
 }
 
 /** A generated app's palette, made from one seed colour. */
@@ -141,18 +149,30 @@ object Fonts {
     var emoji: FontFamily? = null
 }
 
+/** Type roles follow the Material 3 scale (sizes and line heights); weights are a little bolder for the brand. */
 object SenfoType {
-    val display get() = TextStyle(fontFamily = Fonts.sans, fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.1).sp)
-    val title get() = TextStyle(fontFamily = Fonts.sans, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
-    val heading get() = TextStyle(fontFamily = Fonts.sans, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
-    val body get() = TextStyle(fontFamily = Fonts.sans, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal)
-    val caption get() = TextStyle(fontFamily = Fonts.sans, fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp)
+    /** displaySmall 36/44 */
+    val display get() = TextStyle(fontFamily = Fonts.sans, fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.0).sp)
+    /** headlineSmall 24/32 */
+    val headline get() = TextStyle(fontFamily = Fonts.sans, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+    /** titleLarge 22/28 */
+    val title get() = TextStyle(fontFamily = Fonts.sans, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+    /** titleMedium 16/24 */
+    val heading get() = TextStyle(fontFamily = Fonts.sans, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
+    /** bodyLarge 16/24 */
+    val body get() = TextStyle(fontFamily = Fonts.sans, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
+    /** bodyMedium 14/20 */
+    val bodySmall get() = TextStyle(fontFamily = Fonts.sans, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.1.sp)
+    /** labelLarge 14/20, for buttons, chips and tabs */
+    val label get() = TextStyle(fontFamily = Fonts.sans, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp)
+    /** labelMedium 12/16 */
+    val caption get() = TextStyle(fontFamily = Fonts.sans, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp)
     val mono get() = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace)
 }
 
 /** A soft lifted surface: no hard border, just a low diffuse shadow. */
-fun Modifier.lifted(shape: Shape, dark: Boolean, elevation: Dp = 8.dp): Modifier =
-    if (dark) this else this.shadow(elevation, shape, clip = false, ambientColor = Color(0x0F201A30), spotColor = Color(0x17201A30))
+fun Modifier.lifted(shape: Shape, dark: Boolean, elevation: Dp = 3.dp): Modifier =
+    if (dark) this else this.shadow(elevation, shape, clip = false, ambientColor = Color(0x14201A30), spotColor = Color(0x24201A30))
 
 private fun isEmojiCp(cp: Int) = cp in 0x1F000..0x1FAFF || cp in 0x2600..0x27BF || cp in 0x2300..0x23FF || cp in 0x2B00..0x2BFF ||
     cp == 0xFE0F || cp == 0x200D || cp == 0x20E3 || cp in 0xE0020..0xE007F || cp == 0x00A9 || cp == 0x00AE
@@ -198,10 +218,16 @@ fun Text(
 fun SenfoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val colors = if (dark) SenfoColors(Senfo.DarkBg, Senfo.DarkSurface, Senfo.DarkInk, Senfo.DarkMuted, Senfo.DarkLine, true)
     else SenfoColors(Senfo.LightBg, Senfo.LightSurface, Senfo.LightInk, Senfo.LightMuted, Senfo.LightLine, false)
-    val scheme = if (dark) darkColorScheme(primary = Color(0xFF8E7CFF), background = colors.bg, surface = colors.surface, onSurface = colors.ink, onBackground = colors.ink)
-    else lightColorScheme(primary = Color(0xFF6C5CE7), background = colors.bg, surface = colors.surface, onSurface = colors.ink, onBackground = colors.ink)
-    CompositionLocalProvider(LocalSenfoColors provides colors, LocalMood provides Mood.from("#6C5CE7", dark)) {
-        MaterialTheme(colorScheme = scheme, typography = Typography(bodyLarge = SenfoType.body, bodyMedium = SenfoType.body, labelLarge = SenfoType.caption), content = content)
+    val primary = if (dark) Color(0xFFA394FF) else Color(0xFF6C4DFF)
+    val scheme = if (dark) darkColorScheme(primary = primary, onPrimary = Color(0xFF1C0F5C), primaryContainer = Color(0xFF3A2C8F), onPrimaryContainer = Color(0xFFE6DEFF),
+        secondaryContainer = Color(0xFF332D4A), onSecondaryContainer = Color(0xFFE6DEFF), background = colors.bg, onBackground = colors.ink, surface = colors.surface, onSurface = colors.ink,
+        surfaceVariant = Color(0xFF26252D), onSurfaceVariant = colors.muted, outline = Color(0xFF4A4852), outlineVariant = colors.line, inverseSurface = colors.ink, inverseOnSurface = colors.bg)
+    else lightColorScheme(primary = primary, onPrimary = Color.White, primaryContainer = Color(0xFFE6DEFF), onPrimaryContainer = Color(0xFF22005D),
+        secondaryContainer = Color(0xFFEDE7FA), onSecondaryContainer = Color(0xFF221A3B), background = colors.bg, onBackground = colors.ink, surface = colors.surface, onSurface = colors.ink,
+        surfaceVariant = Color(0xFFEFEBE4), onSurfaceVariant = colors.muted, outline = Color(0xFFCAC4CF), outlineVariant = colors.line, inverseSurface = Color(0xFF2F2E34), inverseOnSurface = Color(0xFFF4F1EC))
+    CompositionLocalProvider(LocalSenfoColors provides colors, LocalMood provides Mood.from("#6C4DFF", dark)) {
+        MaterialTheme(colorScheme = scheme, typography = Typography(displaySmall = SenfoType.display, headlineSmall = SenfoType.headline, titleLarge = SenfoType.title, titleMedium = SenfoType.heading,
+            bodyLarge = SenfoType.body, bodyMedium = SenfoType.bodySmall, labelLarge = SenfoType.label, labelMedium = SenfoType.caption), content = content)
     }
 }
 

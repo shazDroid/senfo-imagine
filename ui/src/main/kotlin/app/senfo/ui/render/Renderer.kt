@@ -183,7 +183,7 @@ fun SCard(p: Props, m: Modifier) {
     mod = if (tone == "gradient") mod.background(mood.gradient) else mod.background(bg)
     val compact = LocalInList.current
     CompositionLocalProvider(LocalInk provides fg, LocalInCard provides true, LocalInList provides false) {
-        Column(mod.padding(horizontal = if (compact) 16.dp else 20.dp, vertical = if (compact) 6.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(p.num("gap", 10.0).dp)) {
+        Column(mod.padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(p.num("gap", 10.0).dp)) {
             p.strOrNull("title")?.let { Text(it, style = SenfoType.heading, color = fg) }
             p.children().forEach { RenderValue(it, p.ctx.deeper()) }
         }
@@ -202,7 +202,7 @@ val LocalInCard = compositionLocalOf { false }
 /** Standalone components get their own lifted card; inside a Card they sit flat. */
 @Composable
 fun Modifier.surfaceBox(c: SenfoColors): Modifier =
-    if (LocalInCard.current) fillMaxWidth() else fillMaxWidth().lifted(Senfo.CardShape, c.dark).clip(Senfo.CardShape).background(c.surface).padding(18.dp)
+    if (LocalInCard.current) fillMaxWidth() else fillMaxWidth().lifted(Senfo.CardShape, c.dark).clip(Senfo.CardShape).background(c.surface).padding(16.dp)
 
 @Composable
 fun STabs(p: Props, m: Modifier) {
@@ -212,13 +212,18 @@ fun STabs(p: Props, m: Modifier) {
     val sel = if (p.has("bind")) Values.num(p.bound()).toInt() else local
     val mood = LocalMood.current; val c = LocalSenfoColors.current
     Column(m.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth().lifted(Senfo.PillShape, c.dark, 6.dp).clip(Senfo.PillShape).background(c.surface).padding(5.dp)) {
+        // Material 3 segmented button
+        val outline = androidx.compose.material3.MaterialTheme.colorScheme.outline
+        Row(Modifier.fillMaxWidth().height(40.dp).clip(Senfo.PillShape).border(1.dp, outline, Senfo.PillShape)) {
             kids.indices.forEach { i ->
                 val on = i == sel
-                Box(Modifier.weight(1f).clip(Senfo.PillShape).background(if (on) mood.seed else Color.Transparent)
-                    .clickable { if (p.has("bind")) p.assignBind(i.toDouble()) else local = i }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(outline))
+                Row(Modifier.weight(1f).fillMaxHeight().background(if (on) mood.container else Color.Transparent)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Tab) { if (p.has("bind")) p.assignBind(i.toDouble()) else local = i }.padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    if (on) { androidx.compose.material3.Icon(SenfoIcons.Check, null, tint = mood.onContainer, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
                     Text(titles.getOrNull(i) ?: (kids[i] as? NodeValue)?.id?.replaceFirstChar { it.uppercase() } ?: "Tab ${i + 1}",
-                        style = SenfoType.caption, fontWeight = FontWeight.SemiBold, color = if (on) mood.onSeed else c.muted, maxLines = 1)
+                        style = SenfoType.label, color = if (on) mood.onContainer else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -274,11 +279,11 @@ fun SHero(p: Props, m: Modifier) {
     val bg = when (tone) { "dark" -> Brush.linearGradient(listOf(Color(0xFF17161C), Color(0xFF2B2A33))); "soft" -> Brush.linearGradient(listOf(mood.container, mood.soft)); else -> mood.gradient }
     val fg = if (tone == "soft") mood.onContainer else if (tone == "dark") Color.White else mood.onSeed
     val glow = if (fg == Color.White) Color.White else mood.seed
-    Box(m.fillMaxWidth().lifted(Senfo.CardShape, LocalSenfoColors.current.dark || tone == "soft", 14.dp).clip(Senfo.CardShape).background(bg).drawBehind {
+    Box(m.fillMaxWidth().lifted(Senfo.HeroShape, LocalSenfoColors.current.dark || tone == "soft", 6.dp).clip(Senfo.HeroShape).background(bg).drawBehind {
         drawCircle(glow.copy(alpha = 0.16f), radius = size.height * 0.9f, center = androidx.compose.ui.geometry.Offset(size.width * 1.02f, -size.height * 0.1f))
         drawCircle(glow.copy(alpha = 0.10f), radius = size.height * 0.5f, center = androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 1.15f))
         drawCircle(glow.copy(alpha = 0.08f), radius = size.height * 0.22f, center = androidx.compose.ui.geometry.Offset(size.width * 0.05f, size.height * 0.08f))
-    }.padding(horizontal = 22.dp, vertical = 24.dp)) {
+    }.padding(24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (p.loading("title")) Shimmer(Modifier.width(120.dp).height(40.dp), light = true)
@@ -289,8 +294,8 @@ fun SHero(p: Props, m: Modifier) {
             val art = p.strOrNull("icon") ?: p.strOrNull("art")
             if (!art.isNullOrBlank()) {
                 Spacer(Modifier.width(12.dp))
-                Box(Modifier.size(84.dp).graphicsLayer { translationY = dy; rotationZ = -6f }.clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = if (tone == "soft") 0.7f else 0.22f)),
-                    contentAlignment = Alignment.Center) { Text(art, fontSize = 46.sp) }
+                Box(Modifier.size(80.dp).graphicsLayer { translationY = dy; rotationZ = -6f }.clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = if (tone == "soft") 0.7f else 0.22f)),
+                    contentAlignment = Alignment.Center) { Text(art, fontSize = 44.sp) }
             }
         }
     }
