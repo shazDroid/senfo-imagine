@@ -15,7 +15,12 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import app.senfo.R
 import app.senfo.ui.render.LocalPlatformUi
+import app.senfo.ui.theme.Fonts
 import app.senfo.ui.shell.SenfoShell
 import app.senfo.ui.shell.ShellPlatform
 import kotlinx.coroutines.CompletableDeferred
@@ -73,12 +78,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         app.host.activity = this
         handleShare(intent)
-        app.senfo.ui.theme.Fonts.sans = androidx.compose.ui.text.font.FontFamily(
-            androidx.compose.ui.text.font.Font(app.senfo.R.font.jakarta_regular, androidx.compose.ui.text.font.FontWeight.Normal),
-            androidx.compose.ui.text.font.Font(app.senfo.R.font.jakarta_medium, androidx.compose.ui.text.font.FontWeight.Medium),
-            androidx.compose.ui.text.font.Font(app.senfo.R.font.jakarta_semibold, androidx.compose.ui.text.font.FontWeight.SemiBold),
-            androidx.compose.ui.text.font.Font(app.senfo.R.font.jakarta_bold, androidx.compose.ui.text.font.FontWeight.Bold),
-            androidx.compose.ui.text.font.Font(app.senfo.R.font.jakarta_extrabold, androidx.compose.ui.text.font.FontWeight.ExtraBold),
+        Fonts.sans = FontFamily(
+            Font(R.font.jakarta_regular, FontWeight.Normal),
+            Font(R.font.jakarta_medium, FontWeight.Medium),
+            Font(R.font.jakarta_semibold, FontWeight.SemiBold),
+            Font(R.font.jakarta_bold, FontWeight.Bold),
+            Font(R.font.jakarta_extrabold, FontWeight.ExtraBold),
         )
         setContent {
             CompositionLocalProvider(LocalPlatformUi provides app.platformUi) {
