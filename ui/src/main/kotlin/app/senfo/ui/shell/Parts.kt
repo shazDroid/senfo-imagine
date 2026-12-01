@@ -63,7 +63,7 @@ fun TopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, 
     Row(modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconBtn(SenfoIcons.Back, "Back", onClick = onBack) else Spacer(Modifier.width(12.dp))
         Spacer(Modifier.width(if (onBack != null) 4.dp else 0.dp))
-        if (leading != null) { Text(leading, fontSize = 22.sp); Spacer(Modifier.width(10.dp)) }
+        if (leading != null) { Glyph(leading, 22.dp, LocalMood.current.seed); Spacer(Modifier.width(10.dp)) }
         Text(title, style = SenfoType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         actions()
     }
@@ -156,7 +156,7 @@ fun ListRow(headline: String, modifier: Modifier = Modifier, supporting: String?
     Row(modifier.fillMaxWidth().heightIn(min = if (supporting == null) 56.dp else 72.dp)
         .then(if (onClick != null) Modifier.clickable(remember { MutableInteractionSource() }, LocalIndication.current, onClick = onClick) else Modifier)
         .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (leading != null) { Box(Modifier.size(40.dp).clip(CircleShape).background(LocalMood.current.soft), contentAlignment = Alignment.Center) { Text(leading, fontSize = 20.sp) }; Spacer(Modifier.width(16.dp)) }
+        if (leading != null) { Box(Modifier.size(40.dp).clip(CircleShape).background(LocalMood.current.soft), contentAlignment = Alignment.Center) { Glyph(leading, 20.dp, LocalMood.current.seed) }; Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f)) {
             Text(headline, style = SenfoType.body, color = c.ink)
             supporting?.let { Text(it, style = SenfoType.bodySmall, color = c.muted) }

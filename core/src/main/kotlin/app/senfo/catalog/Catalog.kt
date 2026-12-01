@@ -52,7 +52,7 @@ object Catalog {
         c("Hero", "title", "sub,icon,tone,art", "big colourful header with emoji art; great first item.", "Hero(round(wx.temp)+\"°\", sub=loc.city, icon=\"⛅\")", tags = "weather welcome header today summary dashboard", core = true),
         c("Stat", "label,value", "icon,delta,tone,sub", "one key number with label.", "Stat(\"Spent\", money(total,\"₹\"), icon=\"💸\", delta=\"-12%\")", tags = "stat total metric kpi spend count score dashboard steps budget"),
         c("Badge", "text", "tone", "small coloured pill label.", "Badge(\"New\", tone=\"good\")", tags = "tag status label"),
-        c("Icon", "emoji", "size", "an emoji as an icon.", "Icon(\"🌙\", size=32)"),
+        c("Icon", "name", "size,color", "premium line icon by name (any of 1,500 Lucide names: house, heart, dumbbell, wallet, flame…) or an emoji. Every icon= prop accepts both.", "Icon(\"moon\", size=32)", tags = "icon symbol"),
         c("Image", "src", "fit,round,alt", "picture from a URL or photo.", "Image(photo, h=200)", tags = "image photo picture gallery"),
         c("Progress", "value", "max,label", "horizontal progress bar.", "Progress(done, max=total, label=\"Tasks\")", tags = "progress goal habit percent loading budget"),
         c("Ring", "value", "max,label,center", "circular progress, for goals.", "Ring(steps, max=10000, center=fmt(steps,\",\"))", tags = "ring goal steps habit water fitness progress"),

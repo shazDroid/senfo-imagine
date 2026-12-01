@@ -85,7 +85,7 @@ fun RenderNode(n: NodeValue, ctx: RenderCtx, modifier: Modifier = Modifier) {
             "Hero" -> SHero(p, mod)
             "Stat" -> SStat(p, mod)
             "Badge" -> SBadge(p.str("text"), p.str("tone"), mod)
-            "Icon" -> Text(p.str("emoji", "✨"), fontSize = p.num("size", 28.0).sp, modifier = mod)
+            "Icon" -> Glyph(p.strOrNull("name") ?: p.strOrNull("icon") ?: p.str("emoji", "sparkles"), p.num("size", 28.0).dp, toneColor(p.strOrNull("color"), LocalMood.current.seed), mod)
             "Image" -> SImage(p, mod)
             "Progress" -> SProgress(p, mod)
             "Ring" -> SRing(p, mod)
@@ -307,7 +307,7 @@ fun SHero(p: Props, m: Modifier) {
             if (!art.isNullOrBlank()) {
                 Spacer(Modifier.width(12.dp))
                 Box(Modifier.size(80.dp).graphicsLayer { translationY = dy; rotationZ = -6f }.clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = if (tone == "soft") 0.7f else 0.22f)),
-                    contentAlignment = Alignment.Center) { Text(art, fontSize = 44.sp) }
+                    contentAlignment = Alignment.Center) { Glyph(art, 44.dp, fg) }
             }
         }
     }
@@ -328,7 +328,7 @@ private fun FlatHero(p: Props, m: Modifier, plain: Boolean) {
             }
             if (!art.isNullOrBlank()) {
                 Spacer(Modifier.width(12.dp))
-                Box(Modifier.size(64.dp).clip(S.control).background(mood.container), contentAlignment = Alignment.Center) { Text(art, fontSize = 34.sp) }
+                Box(Modifier.size(64.dp).clip(S.control).background(mood.container), contentAlignment = Alignment.Center) { Glyph(art, 34.dp, mood.onContainer) }
             }
         }
     }
@@ -345,7 +345,7 @@ fun SStat(p: Props, m: Modifier) {
     Column((if (tinted) m.clip(S.card).background(mood.container) else m.skinSurface(S.card)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            p.strOrNull("icon")?.let { Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (tinted) c.surface.copy(alpha = 0.7f) else mood.container), contentAlignment = Alignment.Center) { Text(it, fontSize = 18.sp) } }
+            p.strOrNull("icon")?.let { Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (tinted) c.surface.copy(alpha = 0.7f) else mood.container), contentAlignment = Alignment.Center) { Glyph(it, 20.dp, mood.seed) } }
             Text(p.str("label"), style = SenfoType.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (p.loading("value")) Shimmer(Modifier.width(80.dp).height(28.dp))
@@ -376,7 +376,7 @@ fun SImage(p: Props, m: Modifier) {
 @Composable
 fun SEmpty(text: String, icon: String, m: Modifier) {
     Column(m.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(icon, fontSize = 44.sp)
+        Glyph(icon, 44.dp, LocalMood.current.seed.copy(alpha = 0.8f))
         Text(text, style = SenfoType.body, color = LocalSenfoColors.current.muted, textAlign = TextAlign.Center)
     }
 }

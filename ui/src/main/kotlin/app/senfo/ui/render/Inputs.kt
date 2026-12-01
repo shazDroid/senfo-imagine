@@ -66,7 +66,7 @@ fun SButton(p: Props, m: Modifier) {
     else if (skin.border > 1.dp && bg != Color.Transparent) mod = mod.border(skin.border, skin.borderColor ?: c.ink, S.button)
     Pressable(mod, enabled, onClick = { p.fire("on") }) {
         Row(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            p.strOrNull("icon")?.let { Text(it, fontSize = 18.sp) }
+            p.strOrNull("icon")?.let { Glyph(it, 18.dp, if (enabled) fg else c.muted) }
             Text(p.str("label", "OK"), style = SenfoType.label.copy(fontSize = 15.sp), fontWeight = FontWeight.Bold, color = if (enabled) fg else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -244,7 +244,7 @@ fun SRating(p: Props, m: Modifier) {
     Row(m, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         (1..max).forEach { i ->
             Pressable(Modifier.size(40.dp), onClick = { p.assignBind(i.toDouble()) }) {
-                Text(icon, fontSize = 30.sp, modifier = Modifier.graphicsLayer { alpha = if (i <= v) 1f else 0.25f })
+                Glyph(icon, 30.dp, if (LineIcons.vector(icon) != null && i > v) LocalSenfoColors.current.line else LocalMood.current.seed, Modifier.graphicsLayer { alpha = if (i <= v || LineIcons.vector(icon) != null) 1f else 0.25f })
             }
         }
     }

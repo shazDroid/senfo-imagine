@@ -29,6 +29,12 @@ class CreativeScreenshotsTest {
         root = Column(Slides([{title:"Senfo Imagine", sub:"Apps that build themselves", art:"🚀", layout:"title"}, {title:"Why now", bullets:["Phones are our computers", "AI can design in seconds", "Everyone wants their own tools"], art:"⚡"}, {layout:"big", title:"Speed", stat:"3.2s", sub:"from idea to working app"}, {layout:"quote", quote:"It felt like the app read my mind.", sub:"First tester"}], motion="zoom"))
     """.trimIndent()
 
+    val icons = """
+        app "Daily" icon="sparkles" color=#0E9F6E font=grotesk
+        root = Column(Hero("Good morning", sub="Line icons, 1,500 of them", icon="sun"), Grid(Stat("Steps", "8,240", icon="footprints"), Stat("Water", "1.6 L", icon="droplet"), Stat("Spent", "₹420", icon="wallet"), Stat("Focus", "2h 10m", icon="timer"), cols=2), Card(Row(Icon("dumbbell"), Icon("heart-pulse"), Icon("flame"), Icon("coffee"), Icon("book-open"), Icon("music"), Icon("camera"), gap=14)), Rating(bind=r, icon="heart"), Row(Button("Start", icon="play"), Button("Share", style="tonal", icon="share"), gap=8), gap=12)
+        state r = 3
+    """.trimIndent()
+
     @Test fun morph(): Unit = runBlocking {
         val rt = Shots.runtime(app.senfo.router.Blueprints.byName("habits")!!.source)
         for ((name, p) in listOf("morph-1" to 0.25f, "morph-2" to 0.55f)) {
@@ -37,7 +43,7 @@ class CreativeScreenshotsTest {
     }
 
     @Test fun creative(): Unit = runBlocking {
-        for ((name, src) in listOf("draw-orbit" to orbit, "draw-art" to art, "slides" to deck)) {
+        for ((name, src) in listOf("icons" to icons, "draw-orbit" to orbit, "draw-art" to art, "slides" to deck)) {
             val rt = Shots.runtime(src)
             val f = Shots.render("app-$name", frames = 120) { Shots.Phone { SenfoAppView(rt) } }
             assertTrue(f.length() > 10_000, "$name rendered almost nothing")

@@ -144,7 +144,7 @@ fun AppTile(a: SavedApp, now: Long, onClick: () -> Unit) {
         Column(Modifier.fillMaxWidth().heightIn(min = (152 + tall * 32).dp).padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Box(Modifier.size(48.dp).lifted(RoundedCornerShape(16.dp), c.dark, 2.dp).clip(RoundedCornerShape(16.dp)).background(if (c.dark) c.surface else Color.White), contentAlignment = Alignment.Center) {
-                    Text(a.icon ?: "✨", fontSize = 26.sp)
+                    Glyph(a.icon ?: "✨", 26.dp, LocalSenfoColors.current.ink)
                 }
                 Spacer(Modifier.weight(1f))
                 if (a.pinned) Text("📌", fontSize = 14.sp)
