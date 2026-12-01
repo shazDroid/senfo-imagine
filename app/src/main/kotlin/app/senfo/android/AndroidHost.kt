@@ -25,6 +25,10 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -87,6 +91,36 @@ class AndroidHost(private val ctx: Context) : HostBridge {
         }
     }
     private fun say(t: String) { tts?.speak(t.take(3900), TextToSpeech.QUEUE_FLUSH, null, "senfo") }
+
+    /** Speech to text, once. Uses the phone's own recognizer; returns null on silence, error or no permission. */
+    override suspend fun listen(prompt: String?, lang: String?): String? {
+        if (!granted("mic") && !request("mic", prompt ?: "to hear you")) return null
+        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { toast("Speech recognition isn't available on this phone"); return null }
+        return withTimeoutOrNull(20_000) {
+            withContext(Dispatchers.Main) {
+                suspendCancellableCoroutine<String?> { cont ->
+                    val sr = SpeechRecognizer.createSpeechRecognizer(ctx)
+                    fun done(v: String?) { if (cont.isActive) cont.resume(v); main.post { runCatching { sr.destroy() } } }
+                    sr.setRecognitionListener(object : RecognitionListener {
+                        override fun onResults(b: Bundle?) = done(b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+                        override fun onError(error: Int) = done(null)
+                        override fun onReadyForSpeech(p: Bundle?) { haptic("tick") }
+                        override fun onBeginningOfSpeech() {}
+                        override fun onRmsChanged(rms: Float) {}
+                        override fun onBufferReceived(b: ByteArray?) {}
+                        override fun onEndOfSpeech() {}
+                        override fun onPartialResults(b: Bundle?) {}
+                        override fun onEvent(type: Int, b: Bundle?) {}
+                    })
+                    val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang ?: Locale.getDefault().toLanguageTag())
+                    sr.startListening(i)
+                    cont.invokeOnCancellation { main.post { runCatching { sr.destroy() } } }
+                }
+            }
+        }
+    }
 
     override fun ask(prompt: String) { main.post { onAsk(prompt) } }
 

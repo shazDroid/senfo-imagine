@@ -1,0 +1,59 @@
+package app.senfo.plugins
+
+import app.senfo.agent.FakeModelClient
+import app.senfo.harness.ChangeKind
+import app.senfo.harness.LessonBook
+import app.senfo.memory.JdbcSqlDb
+import app.senfo.memory.Memory
+import app.senfo.runtime.HostBridge
+import app.senfo.runtime.QuickJsEngine
+import app.senfo.shell.Gen
+import app.senfo.shell.MemoryVault
+import app.senfo.shell.Session
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** "Talk to me" end to end: Senfo writes a voice plugin, tests it, asks for the mic, goes live and starts listening. */
+class SelfUpgradeTest {
+    class Phone : HostBridge {
+        val spoken = mutableListOf<String>(); val asked = mutableListOf<String>(); val requested = mutableListOf<String>()
+        override fun speak(text: String) { spoken += text }
+        override fun ask(prompt: String) { asked += prompt }
+        override suspend fun request(capability: String, reason: String): Boolean { requested += capability; return true }
+        override suspend fun listen(prompt: String?, lang: String?): String? = "what's the weather"
+    }
+
+    val voicePlugin = """
+        Here you go:
+        {"id":"voice","version":1,"title":"Voice","summary":"Talk with Senfo out loud","actions":["start","reply","say"],
+         "bridge":["speech.say","speech.listen","ui.ask"],"permissions":["mic"],"triggers":["talk to me","voice"],
+         "tests":[{"call":"say","args":["hi"],"bridge":["speech.say"]},{"call":"start","args":["talk to me"],"bridge":["speech.say","speech.listen"]},
+                  {"call":"heard","args":["hello"],"bridge":["ui.ask"]},{"call":"reply","args":["Here is Weather."],"bridge":["speech.say"]}],
+         "source":"function say(t){ bridge.call('speech.say', {text: String(t)}); }\nfunction start(r){ state.on = true; bridge.call('speech.say', {text: 'I am listening'}); bridge.call('speech.listen', {}, 'heard'); }\nfunction heard(t){ if (t) bridge.call('ui.ask', {text: t}); }\nfunction reply(t){ if (state.on !== false) bridge.call('speech.say', {text: t}); }"}
+    """.trimIndent()
+
+    @Test fun talkToMe(): Unit = runBlocking {
+        val db = JdbcSqlDb.memory()
+        val phone = Phone()
+        val model = FakeModelClient { voicePlugin }
+        val s = Session(Memory(db), LessonBook(db), phone, MemoryVault(), { model }, scriptFactory = { QuickJsEngine() }, scope = this)
+        s.updateSettings(s.settings.value.copy(proxyUrl = "https://p.example"))
+        s.ask("talk to me")
+        repeat(300) { if (s.plugins!!.plugin("voice") != null && phone.asked.isNotEmpty()) return@repeat; delay(20) }
+        assertTrue(s.gen.value !is Gen.Failed, s.gen.value.toString())
+        assertEquals(listOf("mic"), phone.requested)
+        assertEquals(listOf("I am listening"), phone.spoken)
+        assertEquals(listOf("what's the weather"), phone.asked, "what the user said becomes the next request")
+        assertTrue(s.timeline().any { it.kind == ChangeKind.PLUGIN && it.summary.contains("voice") })
+        assertTrue(model.requests.single().messages.single().content.contains("bridge.speech.listen"), "the writer sees the bridge blueprint")
+        // asking again uses the installed ability, no new model call
+        s.ask("talk to me")
+        repeat(100) { if (phone.spoken.size >= 2) return@repeat; delay(20) }
+        assertEquals(1, model.requests.size)
+        coroutineContext.cancelChildren()
+    }
+}

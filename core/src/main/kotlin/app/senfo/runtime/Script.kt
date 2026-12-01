@@ -29,6 +29,7 @@ object JsGuard {
           save: function(ds, row){ __fx.push(["save", String(ds), row]); },
           open: function(u){ __fx.push(["open", String(u)]); }
         };
+        var bridge = { call: function(n, a, cb){ __fx.push(["bridge", String(n), (a === undefined ? null : a), (cb ? String(cb) : null)]); } };
         var console = { log: function(){}, warn: function(){}, error: function(){} };
     """.trimIndent()
 

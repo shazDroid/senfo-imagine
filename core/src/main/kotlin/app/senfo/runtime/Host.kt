@@ -17,6 +17,8 @@ interface HostBridge {
     /** Start streaming a sensor; returns a handle to stop it, or null if the sensor is missing. */
     fun sensor(name: String, hz: Double, onValue: (Map<String, Any?>) -> Unit): AutoCloseable? = null
     suspend fun pickText(mime: String = "text/*"): String? = null
+    /** Listen once and return what the user said, or null (no mic, denied, silence). */
+    suspend fun listen(prompt: String? = null, lang: String? = null): String? = null
 }
 
 object NoHost : HostBridge

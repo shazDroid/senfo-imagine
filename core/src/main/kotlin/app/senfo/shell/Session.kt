@@ -2,6 +2,7 @@ package app.senfo.shell
 
 import app.senfo.agent.*
 import app.senfo.harness.*
+import app.senfo.plugins.*
 import app.senfo.memory.Memory
 import app.senfo.memory.SavedApp
 import app.senfo.runtime.*
@@ -72,6 +73,8 @@ class Session(
     /** The change graph: every self-change (pack, lesson, plugin, heal) with Undo. */
     val changes = ChangeLog(memory.db, clock).also { lessons.changes = it }
     private val packs: PackStore = packStore ?: PackStore(log = changes)
+    /** Abilities Senfo wrote for itself (voice and so on). Null where no script engine exists. */
+    val plugins: PluginPipeline? = scriptFactory()?.let { PluginPipeline(memory.db, changes, it, HostBridgeExecutor(host, memory.datasets), clock) }
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<Settings> = _settings
     private val _apps = MutableStateFlow(memory.apps())
@@ -112,6 +115,7 @@ class Session(
         val text = text0.trim().take(2000)
         if (text.isEmpty()) return
         job?.cancel()
+        if (selfUpgrade(text)) return
         val current = _open.value?.takeIf { !it.draft }
         val openProgram = current?.program
         memory.log("ask", current?.id, mapOf("text" to text.take(300)))
@@ -190,6 +194,58 @@ class Session(
         _gen.value = Gen.Idle
         refreshApps()
         if (ev.warnings.isNotEmpty()) _notices.tryEmit("Made it, with a few rough edges")
+        replyThroughPlugins(if (isEdit) "Done, I changed ${p.meta.title ?: "your app"}." else "Here is ${p.meta.title ?: "your app"}.")
+    }
+
+    // ---------- self-upgrades ----------
+    /**
+     * "Talk to me": if an ability for it exists, start it; if not, Senfo writes it as a plugin, tests it,
+     * asks for any permission, and puts it live with Undo on the timeline. Returns true if it handled the request.
+     */
+    private fun selfUpgrade(text: String): Boolean {
+        val pl = plugins ?: return false
+        UpgradeIntent.match(text, pl.installed())?.let { p ->
+            scope.launch { pl.invoke(p.id, "start", listOf(text)).error?.let { _notices.tryEmit("${p.title}: $it") } }
+            return true
+        }
+        if (!UpgradeIntent.isUpgrade(text)) return false
+        if (!_settings.value.configured) {
+            _gen.value = Gen.Failed(text, "Add your Senfo server in Settings so I can upgrade myself.", "not_configured")
+            return true
+        }
+        _gen.value = Gen.Working(text, "Upgrading myself", 0, null)
+        job = scope.launch {
+            val model = ModelPluginWriter(modelFor(_settings.value), rules = packs.active.prompt("plugin").ifBlank { ModelPluginWriter.RULES })
+            var tries = 0
+            val writer = PluginWriter { req, ctx, fb ->
+                tries++
+                _gen.value = Gen.Working(text, if (tries == 1) "Writing the upgrade" else "Fixing what the tests found", 0, null)
+                model.write(req, ctx, fb).also { _gen.value = Gen.Working(text, "Testing it safely", 0, null) }
+            }
+            var result = pl.upgrade(text, writer, Author.MAIN)
+            if (result is UpgradeResult.NeedsPermission) {
+                val ok = result.permissions.all { host.request(it, "so ${result.plugin.title} can work") }
+                result = if (ok) pl.approve(result.changeId).map { UpgradeResult.Live(it, (result as UpgradeResult.NeedsPermission).changeId, GateReport(it.tests.size, it.tests.size), tries) }
+                    .getOrElse { UpgradeResult.Rejected(listOf(it.message ?: "could not finish"), tries, emptyList()) }
+                else { pl.decline(result.changeId); UpgradeResult.Rejected(listOf("it needs ${result.permissions.joinToString()} and that was not allowed"), tries, emptyList()) }
+            }
+            when (val r = result) {
+                is UpgradeResult.Live -> {
+                    _gen.value = Gen.Idle
+                    _notices.tryEmit("New ability: ${r.plugin.title}. ${r.report.line().replaceFirstChar { it.uppercase() }}. Undo it any time on the timeline.")
+                    if ("start" in r.plugin.actions) pl.invoke(r.plugin.id, "start", listOf(text)).error?.let { _notices.tryEmit("${r.plugin.title}: $it") }
+                }
+                is UpgradeResult.Rejected -> _gen.value = Gen.Failed(text, "I tried ${r.attempts} times but could not build that safely. ${r.reasons.firstOrNull() ?: ""}".trim(), "upgrade_rejected")
+                is UpgradeResult.NeedsPermission -> _gen.value = Gen.Idle
+            }
+        }
+        return true
+    }
+
+    /** Lets abilities react to results, e.g. a voice reading them aloud. */
+    private fun replyThroughPlugins(text: String) {
+        val pl = plugins ?: return
+        pl.installed().filter { "reply" in it.actions }.forEach { p -> scope.launch { pl.invoke(p.id, "reply", listOf(text)) } }
     }
 
     // ---------- opening apps ----------
