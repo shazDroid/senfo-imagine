@@ -108,6 +108,8 @@ class PluginPipeline(
     /** Safe mode switches every plugin off; quarantined ones stay off until released. */
     var safeMode = false
     var paused: Set<String> = emptySet()
+    /** What the writer sees about Senfo itself; the session plugs in the full self-blueprint. */
+    var contextFor: ((request: String) -> String)? = null
     fun installed(): List<PluginManifest> = if (safeMode) emptyList() else plugins.values.filter { it.id !in paused }
     fun allInstalled(): List<PluginManifest> = plugins.values.toList()
     /** Runs a plugin's own tests again, for the verifier after a heal and for bisection. */
@@ -125,7 +127,7 @@ class PluginPipeline(
         var attempt = 0
         while (attempt <= MAX_REWRITES) {
             attempt++
-            val text = runCatching { writer.write(request, blueprint(), feedback.toList()) }.getOrElse { return UpgradeResult.Rejected(listOf("writer failed: ${it.message}"), attempt, tried) }
+            val text = runCatching { writer.write(request, contextFor?.invoke(request) ?: blueprint(), feedback.toList()) }.getOrElse { return UpgradeResult.Rejected(listOf("writer failed: ${it.message}"), attempt, tried) }
             val p = runCatching { PluginManifest.parse(text) }.getOrElse { feedback.clear(); feedback += "could not read the manifest: ${it.message}"; continue }
             val target = "plugin:${p.id}"
             // Backup: the current version (or "absent") is the head the change log will restore on Undo.

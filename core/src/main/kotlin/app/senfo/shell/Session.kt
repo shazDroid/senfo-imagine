@@ -80,7 +80,9 @@ class Session(
     /** Two starts in a row that never got healthy: upgrades off, factory pack, lessons off, until repaired. */
     private val _safeMode = MutableStateFlow(rescue?.onStart() == Rescue.Mode.SAFE)
     val safeMode: StateFlow<Boolean> = _safeMode
-    init { applySafeMode() }
+    /** Senfo's map of itself, read before any self-upgrade. */
+    val blueprint = Blueprint(changes, plugins) { packs.active }
+    init { applySafeMode(); plugins?.contextFor = { blueprint.forUpgrade(it) } }
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<Settings> = _settings
     private val _apps = MutableStateFlow(memory.apps())
