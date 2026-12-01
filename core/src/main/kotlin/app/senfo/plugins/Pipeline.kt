@@ -8,6 +8,8 @@ import app.senfo.memory.SqlDb
 import app.senfo.runtime.ScriptEngine
 import app.senfo.sul.Values
 
+class RateLimited(message: String) : Exception(message)
+
 /** Static safety checks. Nothing here runs the plugin. */
 object PluginGate {
     const val MAX_SOURCE = 16 * 1024
@@ -183,6 +185,9 @@ class PluginPipeline(
             val value = runAction(p, action, args, depth = 0)
             headId?.let { watch(it, ok = true) }
             CallResult(value)
+        } catch (e: RateLimited) {
+            // The kernel's own limit, not the plugin's fault: never counts against its canary or breaker.
+            CallResult(null, e.message)
         } catch (e: Exception) {
             val msg = e.message ?: "plugin error"
             val rolled = headId?.let { watch(it, ok = false, error = msg, plugin = p) } ?: false
@@ -214,7 +219,7 @@ class PluginPipeline(
     private fun rate(f: BridgeFn) {
         val now = clock(); val q = calls.getOrPut(f.name) { ArrayDeque() }
         while (q.isNotEmpty() && now - q.first() > 60_000) q.removeFirst()
-        if (q.size >= f.perMinute) throw IllegalStateException("${f.name} is limited to ${f.perMinute} calls a minute")
+        if (q.size >= f.perMinute) throw RateLimited("${f.name} is limited to ${f.perMinute} calls a minute")
         q.addLast(now)
     }
 

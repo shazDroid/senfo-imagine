@@ -58,6 +58,7 @@ jobs:
             core/build/reports/tests
             desktop/build/reports/tests
             docs/screenshots
+            docs/bench
             core/build/golden-report.txt
           if-no-files-found: ignore
 
