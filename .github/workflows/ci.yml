@@ -102,3 +102,37 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
             app/build/outputs/mapping/release/mapping.txt
+
+  release-smoke:
+    name: Release APK starts on an emulator (R8 smoke test)
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: senfo-release, path: release }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r $(ls release/apk/release/*.apk | head -1)
+            adb logcat -c
+            adb shell am start -W -n app.senfo.imagine/app.senfo.android.MainActivity
+            sleep 20
+            adb shell pidof app.senfo.imagine || (adb logcat -d | grep -A30 "FATAL EXCEPTION" ; exit 1)
+            adb logcat -d | grep -A30 "FATAL EXCEPTION" && exit 1 || true
+            adb exec-out screencap -p > release-start.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-smoke-screenshot
+          path: release-start.png
+          if-no-files-found: ignore
+

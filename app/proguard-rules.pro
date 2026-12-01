@@ -12,3 +12,8 @@
 -dontwarn org.openjsse.**
 # Game WebView bridge
 -keepclassmembers class app.senfo.android.GameBridge { @android.webkit.JavascriptInterface <methods>; }
+# Anthropic SDK pulls in OpenTelemetry, which references AutoValue annotations that are compile-time only.
+-dontwarn com.google.auto.value.**
+# The SDK parses JSON through Jackson's Kotlin module, which reads Kotlin metadata at run time.
+-keep class kotlin.Metadata { *; }
+-keepattributes RuntimeVisibleAnnotations, Signature, EnclosingMethod
