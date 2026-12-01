@@ -39,7 +39,11 @@ fun AppScreen(
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Senfo.Margin).padding(top = 4.dp, bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 open?.missingKeys?.forEach { KeyCard(it, onSaveKey, onOpenUrl) }
                 if (!open?.denied.isNullOrEmpty()) DeniedNote(open!!.denied)
-                if (open != null) SenfoAppView(open.runtime, Modifier.fillMaxWidth())
+                if (open != null) {
+                    // play the morph once an app finishes building or changing, not on every streamed line
+                    val morphKey = if (working != null) null else Pair(System.identityHashCode(open.runtime), open.program.sources.values.joinToString("\n").hashCode())
+                    app.senfo.ui.render.MorphReveal(morphKey, Modifier.fillMaxWidth()) { SenfoAppView(open.runtime, Modifier.fillMaxWidth()) }
+                }
                 else if (working != null) { Shimmer(Modifier.fillMaxWidth().height(200.dp)); Shimmer(Modifier.fillMaxWidth().height(120.dp)); Shimmer(Modifier.fillMaxWidth().height(90.dp)) }
             }
         }

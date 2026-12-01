@@ -46,7 +46,7 @@ class Evaluator(
         val v = resolve(name)
         if (v !== Missing) return v
         when (name) {
-            "PI" -> return Math.PI
+            "PI", "pi" -> return Math.PI
             "E" -> return Math.E
         }
         unknownNames?.add(name)

@@ -186,6 +186,16 @@ class AppRuntime(
     fun evaluator(locals: Map<String, Any?> = emptyMap()): Evaluator = Evaluator(resolve = ::resolve, locals = locals, unknownNames = unknownNames)
 
     private val computing = ThreadLocal.withInitial { HashSet<String>() }
+    private val ambient = ThreadLocal<Map<String, Any?>>()
+
+    /**
+     * Evaluates with extra names (like a canvas's `t`, `w`, `h`) visible to computed values too,
+     * so `dots = map(range(9), i => ... t ...)` can be defined once and animate inside a Draw.
+     */
+    fun <T> withAmbient(locals: Map<String, Any?>, block: () -> T): T {
+        val prev = ambient.get(); ambient.set(locals)
+        try { return block() } finally { if (prev == null) ambient.remove() else ambient.set(prev) }
+    }
 
     fun resolve(name: String): Any? {
         synchronized(lock) { if (state.containsKey(name)) return state[name] }
@@ -200,7 +210,7 @@ class AppRuntime(
                 else -> { // computed value; guard against self-reference
                     val busy = computing.get()
                     if (!busy.add(name)) return null
-                    try { safe { evaluator().eval(src) } } finally { busy.remove(name) }
+                    try { safe { evaluator(ambient.get() ?: emptyMap()).eval(src) } } finally { busy.remove(name) }
                 }
             }
         }

@@ -62,7 +62,7 @@ fun RenderNode(n: NodeValue, ctx: RenderCtx, modifier: Modifier = Modifier) {
     if (p.has("visible") && !p.bool("visible", true)) return
     var m = modifier
     p.strOrNull("w")?.let { w -> m = if (w == "full" || w == "fill") m.fillMaxWidth() else m.width(Values.num(w).dp) }
-    p.value("h")?.let { if (n.type !in setOf("Spacer", "Image", "Game")) m = m.height(Values.num(it).dp) }
+    p.value("h")?.let { if (n.type !in setOf("Spacer", "Image", "Game", "Draw", "Slides")) m = m.height(Values.num(it).dp) }
     if (p.has("pad")) m = m.padding(p.num("pad", 0.0).dp)
     if (p.has("onTap") && n.type !in setOf("Button", "List", "Table")) m = m.clickable { p.fire("onTap") }
     val key = n.id ?: n.type
@@ -101,6 +101,8 @@ fun RenderNode(n: NodeValue, ctx: RenderCtx, modifier: Modifier = Modifier) {
             "Quiz" -> SQuiz(p, mod)
             "Flashcards" -> SFlashcards(p, mod)
             "Story" -> SStory(p, mod)
+            "Draw" -> SDraw(p, mod)
+            "Slides" -> SSlides(p, mod)
             "Game" -> LocalPlatformUi.current.GameSurface(ctx.rt, p.num("h", 420.0), mod)
             "Camera" -> LocalPlatformUi.current.CameraButton(p.str("label", "Take photo"), p.bool("front")) { uri -> p.assignBind(uri) }
             "Map" -> SMap(p, mod)

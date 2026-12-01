@@ -155,6 +155,10 @@ class SulParser(val program: Program = Program()) {
             }
             word.isNotEmpty() && rest.startsWith("=") && !rest.startsWith("==") -> {
                 val ex = ExprParser.parse(rest.substring(1).trim())
+                if (ex is Expr.Call && !ex.callee.first().isUpperCase() && word != "root" && (ex.callee in Builtins.fns || ex.callee in setOf("get", "location", "sensor", "store", "port"))) {
+                    // `rings = map(range(3), ...)` is a computed value, same as `data rings = ...`
+                    program.data[word] = ex; mark("data.$word", line); return
+                }
                 val call = when {
                     ex is Expr.Call && ex.callee.first().isUpperCase() -> ex
                     ex is Expr.Call -> throw SulSyntaxError("'${ex.callee}' is not a component (components start with a capital letter)")

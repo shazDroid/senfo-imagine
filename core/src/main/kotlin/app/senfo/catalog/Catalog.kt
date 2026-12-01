@@ -84,6 +84,13 @@ object Catalog {
             "Story([{text:\"Once a tiny star…\", art:\"⭐🌙\", bg:\"#1B1B3A\"}])", tags = "story bedtime tale book kids child read animation fairy"),
         c("Game", "", "h,title", "full game canvas running the `game` block (sprites, physics, tilt/tap). Use for action games.",
             "Game(h=420)", tags = "game play arcade jump shoot catch runner snake pong tilt animation physics"),
+        // drawing and presenting
+        c("Draw", "shapes", "h,bg,animate,onTouch", "free 2D canvas for art, diagrams, generative patterns and animation. shapes=list of {s:circle|rect|line|path|poly|star|arc|text|emoji, x,y,r,w,h,x2,y2,pts:[[x,y]],round,fill,stroke,width,rot,alpha,glow,smooth,size,text}. In scope: t (seconds, when animate=true), w,h (canvas size), tx,ty (last touch). Colours: hex or hsl(h,s,l,a). Math: sin cos pi mod lerp noise.",
+            "Draw(map(range(12), i => {s:\"circle\", x:w/2+cos(t+i*pi/6)*90, y:h/2+sin(t+i*pi/6)*90, r:9, fill:hsl(i*30,90,60), glow:true}), h=300, animate=true, bg=\"#0B0B1A\")",
+            never = "games with scoring and physics (use Game)", tags = "draw drawing paint canvas art sketch animate animation visual shapes generative pattern particles 2d graphic logo design render diagram spiral fractal clock orbit wave"),
+        c("Slides", "slides", "bind,auto,motion", "full-bleed motion presentation; swipe or tap through. slides=[{title, sub, bullets:[...], art(emoji), bg(color), layout:title|bullets|big|quote|split, stat, note}]. motion=slide|zoom|fade|flip.",
+            "Slides([{title:\"Q3 wins\", sub:\"Team update\", art:\"🚀\", layout:\"title\"}, {title:\"Growth\", bullets:[\"+42% users\", \"2 new markets\"]}, {layout:\"big\", stat:\"3.2x\", sub:\"faster\"}], motion=\"zoom\")",
+            tags = "slides slide presentation deck pitch keynote powerpoint present talk lecture motion"),
         // device
         c("Camera", "bind", "label,front", "take a photo into state (needs camera).", "Camera(bind=photo, label=\"Snap receipt\")", tags = "camera photo picture scan receipt selfie", needs = "camera"),
         c("Map", "lat,lon", "zoom,label", "location card with open-in-maps.", "Map(loc.lat, loc.lon, label=loc.city)", tags = "map location where place nearby gps", needs = "location"),
@@ -101,7 +108,7 @@ object Catalog {
         "TextField" to "Input", "TextInput" to "Input", "Field" to "Input", "Textarea" to "Input", "Switch" to "Toggle", "Checkbox" to "Toggle", "Check" to "Toggle",
         "Dropdown" to "Select", "Picker" to "Select", "Radio" to "Chips", "RadioGroup" to "Chips", "Segmented" to "Chips", "SegmentedControl" to "Chips",
         "Counter" to "Stepper", "NumberInput" to "Stepper", "Pad" to "Keypad", "Numpad" to "Keypad", "Countdown" to "Timer", "Stopwatch" to "Timer", "Stars" to "Rating",
-        "Cards" to "Flashcards", "Book" to "Story", "Canvas" to "Game", "Scene" to "Game", "Location" to "Map", "Space" to "Spacer", "Separator" to "Divider", "Line" to "Divider",
+        "Cards" to "Flashcards", "Book" to "Story", "Canvas" to "Draw", "Paint" to "Draw", "Sketch" to "Draw", "Scene" to "Game", "Deck" to "Slides", "Presentation" to "Slides", "Slideshow" to "Slides", "Carousel" to "Slides", "Location" to "Map", "Space" to "Spacer", "Separator" to "Divider", "Line" to "Divider",
         "Placeholder" to "Empty", "Tab" to "Tabs", "Btn" to "Button", "IconButton" to "Button", "Link" to "Button",
     )
 

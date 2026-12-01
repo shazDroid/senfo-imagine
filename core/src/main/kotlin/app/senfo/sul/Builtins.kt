@@ -56,6 +56,14 @@ object Builtins {
 
     private fun Double.roundTo(digits: Int): Double { val p = 10.0.pow(digits); return Math.round(this * p) / p }
 
+    fun hslHex(h: Double, sPct: Double, lPct: Double, alpha: Double): String {
+        val hh = ((h % 360) + 360) % 360; val s = (sPct / 100).coerceIn(0.0, 1.0); val l = (lPct / 100).coerceIn(0.0, 1.0)
+        val c = (1 - kotlin.math.abs(2 * l - 1)) * s; val x = c * (1 - kotlin.math.abs((hh / 60) % 2 - 1)); val m = l - c / 2
+        val (r, g, b) = when { hh < 60 -> Triple(c, x, 0.0); hh < 120 -> Triple(x, c, 0.0); hh < 180 -> Triple(0.0, c, x); hh < 240 -> Triple(0.0, x, c); hh < 300 -> Triple(x, 0.0, c); else -> Triple(c, 0.0, x) }
+        fun ch(v: Double) = ((v + m) * 255).toInt().coerceIn(0, 255)
+        return "#%02X%02X%02X%02X".format((alpha.coerceIn(0.0, 1.0) * 255).toInt(), ch(r), ch(g), ch(b))
+    }
+
     fun compact(d: Double): String {
         val a = abs(d)
         return when {
@@ -119,6 +127,18 @@ object Builtins {
     val fns: Map<String, Builtin> = buildMap {
         // math
         put("abs") { _, a, _ -> abs(n(a, 0)) }
+        // drawing and motion helpers
+        put("sin") { _, a, _ -> kotlin.math.sin(n(a, 0)) }
+        put("cos") { _, a, _ -> kotlin.math.cos(n(a, 0)) }
+        put("tan") { _, a, _ -> kotlin.math.tan(n(a, 0)) }
+        put("atan2") { _, a, _ -> kotlin.math.atan2(n(a, 0), n(a, 1)) }
+        put("pi") { _, _, _ -> PI }
+        put("mod") { _, a, _ -> val m = n(a, 1, 1.0); if (m == 0.0) 0.0 else ((n(a, 0) % m) + m) % m }
+        put("lerp") { _, a, _ -> n(a, 0) + (n(a, 1) - n(a, 0)) * n(a, 2) }
+        /** hsl(hue 0-360, sat 0-100, light 0-100[, alpha 0-1]) → "#AARRGGBB" */
+        put("hsl") { _, a, _ -> hslHex(n(a, 0), n(a, 1, 70.0), n(a, 2, 55.0), n(a, 3, 1.0)) }
+        /** Deterministic pseudo-random 0..1 from a seed, so drawings don't flicker between frames. */
+        put("noise") { _, a, _ -> val x = kotlin.math.sin(n(a, 0) * 12.9898 + n(a, 1) * 78.233) * 43758.5453; x - floor(x) }
         put("round") { _, a, _ -> val d = n(a, 1).toInt(); if (d == 0) Math.round(n(a, 0)).toDouble() else n(a, 0).roundTo(d) }
         put("floor") { _, a, _ -> floor(n(a, 0)) }
         put("ceil") { _, a, _ -> ceil(n(a, 0)) }
