@@ -63,6 +63,9 @@ class ChangeLog(private val db: SqlDb, private val clock: () -> Long = System::c
     private fun setHead(target: String, changeId: String, hash: String?) =
         db.exec("INSERT OR REPLACE INTO heads(target, change_id, hash) VALUES(?,?,?)", target, changeId, hash)
 
+    /** Every target's live version, for the rescue harness's last-known-good snapshot. */
+    fun heads(): Map<String, String> = db.query("SELECT target, hash FROM heads").associate { it["target"].toString() to (it["hash"]?.toString() ?: "") }
+
     /** Seeds a target with its factory version so the first real change has something to revert to. */
     fun seed(kind: ChangeKind, target: String, body: String, reason: String = "factory version") {
         if (headChange(target) != null) return

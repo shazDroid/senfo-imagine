@@ -68,6 +68,8 @@ class Session(
     private val httpFactory: (SecretResolver) -> HttpFetcher? = { s -> OkHttpFetcher(secrets = s) },
     val scope: CoroutineScope,
     packStore: PackStore? = null,
+    /** The rescue harness (boot watchdog, last known good, quarantine). Null in tests and tools. */
+    val rescue: Rescue? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     /** The change graph: every self-change (pack, lesson, plugin, heal) with Undo. */
@@ -75,6 +77,10 @@ class Session(
     private val packs: PackStore = packStore ?: PackStore(log = changes)
     /** Abilities Senfo wrote for itself (voice and so on). Null where no script engine exists. */
     val plugins: PluginPipeline? = scriptFactory()?.let { PluginPipeline(memory.db, changes, it, HostBridgeExecutor(host, memory.datasets), clock) }
+    /** Two starts in a row that never got healthy: upgrades off, factory pack, lessons off, until repaired. */
+    private val _safeMode = MutableStateFlow(rescue?.onStart() == Rescue.Mode.SAFE)
+    val safeMode: StateFlow<Boolean> = _safeMode
+    init { applySafeMode() }
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<Settings> = _settings
     private val _apps = MutableStateFlow(memory.apps())
@@ -94,7 +100,53 @@ class Session(
     private var lastGenAt = 0L
     private var saveJob: Job? = null
 
-    private fun makeAgent(s: Settings) = Agent(modelFor(s), pack = { packs.active }, traces = memory.traceSink, clock = clock)
+    private fun makeAgent(s: Settings) = Agent(modelFor(s), pack = { if (_safeMode.value) HarnessPack.default else packs.active }, traces = memory.traceSink, clock = clock)
+
+    private fun memoryContext(): MemoryContext = if (!_safeMode.value) MemoryContextImpl(memory, lessons) else object : MemoryContext {
+        override fun capsule(query: String, maxTokens: Int) = memory.capsule(query, maxTokens)
+        override fun appSource(id: String) = memory.app(id)?.source
+    }
+
+    private fun applySafeMode() {
+        plugins?.safeMode = _safeMode.value
+        plugins?.paused = rescue?.quarantined()?.mapNotNull { changes.get(it)?.target?.removePrefix("plugin:") }?.toSet() ?: emptySet()
+    }
+
+    /** The UI calls this after the first good render plus a healthy stretch. */
+    fun markHealthy() { rescue?.markHealthy(changes.heads()) }
+
+    /**
+     * "Repair" in safe mode: turn upgrades back on newest first, re-running their own tests after each,
+     * until one fails. That one is quarantined and undone; the rest come back. Uses no tokens.
+     */
+    suspend fun repairFromSafeMode(): String {
+        val r = rescue ?: return "Nothing to repair"
+        val pl = plugins
+        val live = changes.timeline(200).filter { it.kind == ChangeKind.PLUGIN && it.status == ChangeStatus.LIVE }.map { it.id }
+        val result = r.bisect(live) { enabled ->
+            pl == null || enabled.all { id -> changes.get(id)?.target?.removePrefix("plugin:")?.let { pl.selfTest(it) } ?: true }
+        }
+        val msg = result.culprit?.let { c ->
+            val row = changes.get(c)
+            changes.incident(row?.target ?: "plugin", "StartupCrash", "safe mode")
+            changes.revert(c, "it failed its checks after a crash", Author.HEALER)
+            "Found it: ${row?.summary?.trimEnd('.') ?: "a recent upgrade"}. I switched that one off and brought the rest back."
+        } ?: "Everything checks out now. Upgrades are back on."
+        r.leaveSafeMode(); _safeMode.value = false; applySafeMode()
+        return msg
+    }
+
+    /** "Reset upgrades": undo every live plugin and pack change, keeping memory and apps. */
+    fun resetUpgrades(): String {
+        var n = 0
+        // undo newest first, repeatedly, until only factory versions are live
+        repeat(100) {
+            val row = changes.heads().keys.filter { it.startsWith("plugin:") || it == PackStore.TARGET }.firstNotNullOfOrNull { changes.latestLive(it) } ?: return@repeat
+            if (changes.revert(row.id, "you reset upgrades", Author.USER).isSuccess) n++ else return@repeat
+        }
+        rescue?.leaveSafeMode(); _safeMode.value = false; applySafeMode()
+        return if (n == 0) "Already on the factory setup." else "Reset $n upgrade${if (n == 1) "" else "s"}. Your apps and memory are untouched."
+    }
 
     // ---------- settings ----------
     private fun loadSettings(): Settings {
@@ -131,7 +183,7 @@ class Session(
         job = scope.launch {
             val before = current?.let { it.id to it.program.copyDeep() }
             var route: Route? = null
-            agent.run(ask, openProgram, saved, MemoryContextImpl(memory, lessons)).collect { ev ->
+            agent.run(ask, openProgram, saved, memoryContext()).collect { ev ->
                 when (ev) {
                     is AgentEvent.Routed -> route = ev.route
                     is AgentEvent.Status -> (_gen.value as? Gen.Working)?.let { _gen.value = it.copy(status = ev.text) }

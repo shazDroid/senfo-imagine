@@ -17,6 +17,7 @@ import app.senfo.shell.Gen
 import app.senfo.shell.Session
 import app.senfo.ui.theme.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class Screen { Home, App, Learned, Settings }
 
@@ -30,7 +31,11 @@ fun SenfoShell(session: Session, platform: ShellPlatform = NoShellPlatform, cloc
     var screen by remember { mutableStateOf(if (open != null) Screen.App else Screen.Home) }
     var notice by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
+    val safeMode by session.safeMode.collectAsState()
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { session.notices.collect { notice = it; delay(2500); notice = null } }
+    // The rescue harness counts starts that never got healthy; a few calm seconds after the first frame clears it.
+    LaunchedEffect(Unit) { delay(10_000); session.markHealthy() }
     LaunchedEffect(gen) { if (gen is Gen.Working && screen != Screen.App && (gen as Gen.Working).intent != null) screen = Screen.App }
 
     SenfoTheme(dark = settings.dark ?: isSystemInDarkTheme()) {
@@ -62,9 +67,28 @@ fun SenfoShell(session: Session, platform: ShellPlatform = NoShellPlatform, cloc
                         onRemoveKey = { session.vault.remove(it); tick++ })
                 }
             }
+            if (safeMode && screen == Screen.Home) SafeModeBanner(Modifier.align(Alignment.TopCenter).padding(top = 72.dp, start = Senfo.Margin, end = Senfo.Margin),
+                onRepair = { scope.launch { notice = session.repairFromSafeMode(); tick++ } }, onReset = { notice = session.resetUpgrades(); tick++ })
             notice?.let { n ->
                 Snack(n, Modifier.align(Alignment.BottomCenter).padding(start = Senfo.Margin, end = Senfo.Margin, bottom = 88.dp))
             }
+        }
+    }
+}
+
+/** Shown after a crash loop: upgrades are off until Senfo finds the culprit (free) or the user resets them. */
+@Composable
+fun SafeModeBanner(modifier: Modifier = Modifier, onRepair: () -> Unit, onReset: () -> Unit) {
+    val c = LocalSenfoColors.current
+    Column(modifier.fillMaxWidth().lifted(Senfo.CardShape, c.dark).clip(Senfo.CardShape).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Glyph("shield-alert", 22.dp, Senfo.Warn)
+            Text("Safe mode", style = SenfoType.heading, color = c.ink)
+        }
+        Text("Senfo crashed twice while starting, so I switched my upgrades off. Your apps and memory are safe.", style = SenfoType.bodySmall, color = c.muted)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            SmallButton("Reset upgrades", text = true, onClick = onReset)
+            SmallButton("Find and fix", filled = true, onClick = onRepair)
         }
     }
 }

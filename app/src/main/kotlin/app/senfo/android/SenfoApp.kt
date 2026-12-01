@@ -5,7 +5,9 @@ import android.content.Context
 import androidx.work.*
 import app.senfo.BuildConfig
 import app.senfo.agent.ProxyModelClient
+import app.senfo.harness.DbBackups
 import app.senfo.harness.LessonBook
+import app.senfo.harness.Rescue
 import app.senfo.memory.Memory
 import app.senfo.runtime.OkHttpFetcher
 import app.senfo.runtime.QuickJsEngine
@@ -21,6 +23,9 @@ class SenfoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Rescue harness first: it lives in its own file and works even when everything else is broken.
+        val rescue = Rescue(filesDir)
+        checkDatabase()
         val db = AndroidSqlDb(this)
         val memory = Memory(db)
         val lessons = LessonBook(db)
@@ -36,6 +41,7 @@ class SenfoApp : Application() {
             scriptFactory = { QuickJsEngine() },
             httpFactory = { secrets -> OkHttpFetcher(secrets = secrets) },
             scope = MainScope(),
+            rescue = rescue,
         )
         if (session.settings.value.proxyUrl.isBlank() && BuildConfig.DEFAULT_PROXY.isNotBlank()) {
             session.updateSettings(session.settings.value.copy(proxyUrl = BuildConfig.DEFAULT_PROXY))
@@ -43,13 +49,28 @@ class SenfoApp : Application() {
         host.onAsk = { session.ask(it) }
         NightlyWorker.schedule(this)
     }
+
+    val backups by lazy { DbBackups(getDatabasePath("senfo.db"), java.io.File(filesDir, "db-backups")) }
+
+    /** If the database fails its integrity check, put back the newest nightly copy that passes. */
+    private fun checkDatabase() {
+        val path = getDatabasePath("senfo.db")
+        if (!path.exists() || intact(path)) return
+        backups.restore(::intact)
+    }
+
+    private fun intact(f: java.io.File): Boolean = runCatching {
+        android.database.sqlite.SQLiteDatabase.openDatabase(f.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("PRAGMA quick_check", null).use { c -> c.moveToFirst() && c.getString(0) == "ok" }
+        }
+    }.getOrDefault(false)
 }
 
 /** The nightly learning loop: runs once a day while charging and idle. */
 class NightlyWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as? SenfoApp ?: return Result.success()
-        return runCatching { app.session.runNightly(); Result.success() }.getOrDefault(Result.retry())
+        return runCatching { app.backups.backup(); app.session.runNightly(); Result.success() }.getOrDefault(Result.retry())
     }
 
     companion object {

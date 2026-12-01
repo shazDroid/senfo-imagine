@@ -105,7 +105,13 @@ class PluginPipeline(
         if (p == null) plugins.remove(id) else plugins[id] = p
     }
 
-    fun installed(): List<PluginManifest> = plugins.values.toList()
+    /** Safe mode switches every plugin off; quarantined ones stay off until released. */
+    var safeMode = false
+    var paused: Set<String> = emptySet()
+    fun installed(): List<PluginManifest> = if (safeMode) emptyList() else plugins.values.filter { it.id !in paused }
+    fun allInstalled(): List<PluginManifest> = plugins.values.toList()
+    /** Runs a plugin's own tests again, for the verifier after a heal and for bisection. */
+    suspend fun selfTest(id: String): Boolean = plugins[id]?.let { tester.run(it).failures.isEmpty() } ?: true
     fun plugin(id: String) = plugins[id]
 
     // ---- permissions ----
@@ -165,6 +171,7 @@ class PluginPipeline(
         val p = plugins[pluginId] ?: return CallResult(null, "no plugin $pluginId")
         if (action !in p.actions) return CallResult(null, "$pluginId has no action $action")
         if (isOpen(pluginId)) return CallResult(null, "$pluginId is paused after repeated failures")
+        if (safeMode || pluginId in paused) return CallResult(null, "$pluginId is off while Senfo is in safe mode")
         val headId = changes.latestLive("plugin:$pluginId")?.id
         return try {
             val value = runAction(p, action, args, depth = 0)

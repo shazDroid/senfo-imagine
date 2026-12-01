@@ -57,3 +57,29 @@ class SelfUpgradeTest {
         coroutineContext.cancelChildren()
     }
 }
+
+class SafeModeTest {
+    @Test fun safeModeSwitchesUpgradesOffAndRepairBringsThemBack(): Unit = runBlocking {
+        val db = JdbcSqlDb.memory()
+        val dir = java.nio.file.Files.createTempDirectory("safe").toFile()
+        val model = FakeModelClient { SelfUpgradeTest().voicePlugin }
+        // first run: install voice, then two crashing starts
+        val s1 = Session(Memory(db), LessonBook(db), SelfUpgradeTest.Phone(), MemoryVault(), { model }, scriptFactory = { QuickJsEngine() }, scope = this,
+            rescue = app.senfo.harness.Rescue(dir))
+        s1.updateSettings(s1.settings.value.copy(proxyUrl = "https://p.example"))
+        s1.ask("talk to me")
+        repeat(300) { if (s1.plugins!!.plugin("voice") != null) return@repeat; delay(20) }
+        app.senfo.harness.Rescue(dir).onStart()
+        val s = Session(Memory(db), LessonBook(db), SelfUpgradeTest.Phone(), MemoryVault(), { model }, scriptFactory = { QuickJsEngine() }, scope = this,
+            rescue = app.senfo.harness.Rescue(dir))
+        assertTrue(s.safeMode.value)
+        assertTrue(s.plugins!!.installed().isEmpty())
+        val msg = s.repairFromSafeMode()
+        assertTrue(msg.startsWith("Everything checks out"), msg)
+        assertTrue(!s.safeMode.value)
+        assertEquals("voice", s.plugins!!.installed().single().id)
+        assertTrue(s.resetUpgrades().startsWith("Reset 1"))
+        assertTrue(s.plugins!!.installed().isEmpty())
+        coroutineContext.cancelChildren()
+    }
+}
