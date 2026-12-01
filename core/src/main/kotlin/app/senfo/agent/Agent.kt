@@ -28,6 +28,8 @@ data class Trace(
     val lessonIds: List<String>,
     val packHash: String,
     val costCents: Double = 0.0,
+    /** Every raw model reply in this request (capped), so a bad result can be replayed and debugged later. */
+    val outputs: List<String> = emptyList(),
 ) {
     val tokens get() = usage.total
 }
@@ -63,9 +65,10 @@ class Agent(
         val route = router.route(text, open, saved, hints)
         send(AgentEvent.Routed(route))
         val traceId = UUID.randomUUID().toString().take(12)
+        val outputs = ArrayList<String>()
 
         fun trace(outcome: String, usage: Usage, calls: Int, repairs: Int, tiers: List<String>, lint: LintReport?, parts: Map<String, Int>, lessonIds: List<String>, cost: Double, errors: List<String>) =
-            Trace(traceId, started, text.take(500), route.intent, tiers, route.blueprint?.name, parts, usage, calls, repairs, lint?.fixes?.size ?: 0, errors, clock() - started, outcome, lessonIds, p.hash, cost)
+            Trace(traceId, started, text.take(500), route.intent, tiers, route.blueprint?.name, parts, usage, calls, repairs, lint?.fixes?.size ?: 0, errors, clock() - started, outcome, lessonIds, p.hash, cost, outputs.toList())
                 .also { traces.record(it) }
 
         // 1. Instant blueprint: no model call at all.
@@ -104,10 +107,11 @@ class Agent(
             parser.onApplied { trySend(AgentEvent.Partial(program.copyDeep(), parser.linesApplied)) }
             val out = StringBuilder()
             var stop = "end_turn"
+            outputs += ""
             try {
                 model.stream(req).collect { ev ->
                     when (ev) {
-                        is ModelEvent.Delta -> { out.append(ev.text); parser.feed(ev.text) }
+                        is ModelEvent.Delta -> { out.append(ev.text); parser.feed(ev.text); if (out.length <= 12_000) outputs[outputs.lastIndex] = out.toString() }
                         is ModelEvent.Fallback -> send(AgentEvent.Status("Switching model…"))
                         is ModelEvent.Done -> { usage += ev.usage; cost += ev.costCents; stop = ev.stop }
                     }

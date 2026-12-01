@@ -98,4 +98,21 @@ class SessionTest {
         assertFalse(KeyGuides.looksValid("googlemaps", "abc"))
         assertTrue(KeyGuides.looksValid("googlemaps", "AIza" + "x".repeat(35)))
     }
+
+    @Test fun answersAreCardsNotApps() = runBlocking {
+        val s = session(this)
+        replies += "app \"Sky\" icon=\"sun\"\nroot = Column(Hero(\"Scattering\"), Card(Text(\"Blue light scatters most\")))"
+        s.ask("why is the sky blue?")
+        s.settle()
+        assertNull(s.open.value!!.id, "an answer is not saved to Home")
+        assertTrue(s.apps.value.isEmpty())
+        replies += "root = Column(Hero(\"Scattering\"), Card(Text(\"Sunsets are red: longer path\")))"
+        s.ask("and why are sunsets red")
+        s.settle()
+        assertTrue(s.apps.value.isEmpty(), "a follow-up on an answer stays an answer")
+        val id = s.keepOpen()
+        assertNotNull(id)
+        assertEquals(1, s.apps.value.size)
+        coroutineContext.cancelChildren()
+    }
 }

@@ -55,7 +55,7 @@ fun SenfoShell(session: Session, platform: ShellPlatform = NoShellPlatform, cloc
                         onPin = { open?.id?.let { id -> session.pin(id, apps.firstOrNull { it.id == id }?.pinned != true) } },
                         onDismiss = { session.dismissError(); if (open == null) screen = Screen.Home }, onCancel = { session.cancel(); if (session.open.value == null) screen = Screen.Home },
                         onSaveKey = session::saveKey, onOpenUrl = openUrl, pinned = apps.firstOrNull { it.id == open?.id }?.pinned == true,
-                        onSettings = { session.close(); screen = Screen.Settings })
+                        onSettings = { session.close(); screen = Screen.Settings }, onKeep = { session.keepOpen() })
                     Screen.Learned -> {
                         val traces = remember(tick) { session.recentTraces(200) }
                         val stats = UsageStats(traces.size, traces.count { (it["intent"] as? String) == Intent.INSTANT.name },

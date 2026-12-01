@@ -108,6 +108,6 @@ class HumanLiveTest {
         val summary = "$good of $steps requests ended with a working result, spent ${"%.2f".format(cents)} cents."
         println(summary)
         File("build/human-live-sources.md").writeText(details.toString())
-        File("../docs/bench/human-live.md").writeText(out.toString().replaceFirst("\n\n", "\n\n$summary\n\n"))
+        File(if (only == null) "../docs/bench/human-live.md" else "build/human-live-partial.md").writeText(out.toString().replaceFirst("\n\n", "\n\n$summary\n\n"))
     }
 }

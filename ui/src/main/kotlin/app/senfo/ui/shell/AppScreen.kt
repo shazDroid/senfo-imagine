@@ -26,7 +26,7 @@ import app.senfo.ui.theme.*
 fun AppScreen(
     open: OpenApp?, gen: Gen, platform: ShellPlatform,
     onBack: () -> Unit, onEdit: (String) -> Unit, onUndo: () -> Unit, onPin: () -> Unit, onDismiss: () -> Unit, onCancel: () -> Unit,
-    onSaveKey: (String, String) -> Boolean, onOpenUrl: (String) -> Unit, pinned: Boolean = false, onSettings: () -> Unit = {},
+    onSaveKey: (String, String) -> Boolean, onOpenUrl: (String) -> Unit, pinned: Boolean = false, onSettings: () -> Unit = {}, onKeep: () -> Unit = {},
 ) {
     val working = gen as? Gen.Working
     // the app's skin (e.g. "fluent", "neon") restyles the whole screen, not just the app's cards
@@ -36,6 +36,7 @@ fun AppScreen(
         Column(Modifier.fillMaxSize()) {
             TopBar(open?.program?.meta?.title ?: working?.ask ?: "New app", onBack = onBack, leading = open?.program?.meta?.icon ?: "✨") {
                 if (open?.canUndo == true && working == null) IconBtn(SenfoIcons.Undo, "Undo last change", onClick = onUndo)
+                if (open != null && open.id == null && !open.draft && working == null) SmallButton("Keep", filled = true, onClick = onKeep)
                 if (open?.id != null && working == null) IconBtn(SenfoIcons.Pin, if (pinned) "Unpin" else "Pin to top", tint = if (pinned) androidx.compose.material3.MaterialTheme.colorScheme.primary else c.muted, onClick = onPin)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Senfo.Margin).padding(top = 4.dp, bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

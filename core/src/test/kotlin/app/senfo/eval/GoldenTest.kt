@@ -82,15 +82,17 @@ class GoldenTest {
         val key = System.getenv("ANTHROPIC_API_KEY")?.takeIf { it.isNotBlank() } ?: return@runBlocking
         val only = System.getenv("SENFO_GOLDEN_ONLY")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
         val tasks = Golden.tasks.filter { only == null || it.id in only }
-        var cents = 0.0
+        var cents = 0.0; var input = 0L; var cacheRead = 0L; var cacheWrite = 0L; var output = 0L
         val client = DirectModelClient(ModelKeys(key, null))
-        val counting = ModelClient { req -> client.stream(req).onEach { if (it is ModelEvent.Done) cents += it.costCents } }
+        val counting = ModelClient { req -> client.stream(req).onEach { if (it is ModelEvent.Done) { cents += it.costCents; input += it.usage.input; cacheRead += it.usage.cacheRead; cacheWrite += it.usage.cacheWrite; output += it.usage.output } } }
         val agent = Agent(counting)
         val report = Golden.run(agent, tasks) { r -> println("${if (r.pass) "PASS" else "FAIL"} ${r.task.id} ${r.tokens}t ${r.ms}ms rep=${r.repairs} ${r.failures} why=${r.repairWhy} total=${"%.2f".format(cents)}c") }
         report.results.filter { !it.pass }.forEach { println("---- ${it.task.id}\n${it.source.take(3000)}") }
-        println(report.summary() + ", spent ${"%.2f".format(cents)} cents")
+        val prompt = input + cacheRead + cacheWrite
+        val cacheLine = "prompt tokens $prompt (cache read ${"%.0f".format(100.0 * cacheRead / maxOf(1, prompt))}%, cache write ${"%.0f".format(100.0 * cacheWrite / maxOf(1, prompt))}%), output tokens $output"
+        println(report.summary() + ", spent ${"%.2f".format(cents)} cents; " + cacheLine)
         val rows = report.results.joinToString("\n") { "| ${it.task.id} | ${if (it.pass) "pass" else "FAIL"} | ${it.tokens} | ${it.repairs} | ${it.ms} | ${it.failures.joinToString("; ").replace("|", "/").take(160)} |" }
-        File("../docs/bench/golden-live.md").writeText("# Golden suite, live (direct Anthropic)\n\n${report.summary()}, spent ${"%.2f".format(cents)} cents in total.\n\n" +
+        File(if (only == null) "../docs/bench/golden-live.md" else "build/golden-live-partial.md").writeText("# Golden suite, live (direct Anthropic)\n\n${report.summary()}, spent ${"%.2f".format(cents)} cents in total.\n\n$cacheLine. Models: Haiku 5.5 for edits and questions, Sonnet 5.5 for new apps, games, lessons and combines.\n\n" +
             "| Task | Result | Tokens | Repairs | ms | Notes |\n|---|---|---|---|---|---|\n$rows\n")
     }
 }

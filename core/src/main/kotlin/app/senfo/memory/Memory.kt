@@ -268,8 +268,11 @@ class Memory(val db: SqlDb, val embedder: Embedder = HashingEmbedder(), val cloc
             put("blueprint", t.blueprint); put("parts", JsonObject(t.promptParts.mapValues { JsonPrimitive(it.value) })); put("input", t.usage.input); put("output", t.usage.output)
             put("cacheRead", t.usage.cacheRead); put("calls", t.calls); put("repairs", t.repairs); put("fixes", t.fixes); put("errors", JsonArray(t.errors.map { JsonPrimitive(it) }))
             put("ms", t.ms); put("outcome", t.outcome); put("lessons", JsonArray(t.lessonIds.map { JsonPrimitive(it) })); put("pack", t.packHash); put("cents", t.costCents)
+            put("cacheWrite", t.usage.cacheWrite); put("outputs", JsonArray(t.outputs.map { JsonPrimitive(it) }))
         }
         db.exec("INSERT OR REPLACE INTO traces(id, at, intent, outcome, tokens, json) VALUES(?,?,?,?,?,?)", t.id, t.at, t.intent.name, t.outcome, t.tokens.toLong(), json.toString())
+        // Keep the newest 500 so the database can't grow without bound on a heavy user's phone.
+        db.exec("DELETE FROM traces WHERE id NOT IN (SELECT id FROM traces ORDER BY at DESC LIMIT 500)")
     }
 
     fun traces(limit: Int = 100) = db.query("SELECT * FROM traces ORDER BY at DESC LIMIT ?", limit.toLong())

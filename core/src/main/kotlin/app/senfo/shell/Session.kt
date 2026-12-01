@@ -286,6 +286,8 @@ class Session(
     private suspend fun finish(text: String, ev: AgentEvent.Done, route: Route?, current: OpenApp?, before: Pair<String?, Program>?) {
         val p = ev.program
         val isEdit = route?.intent == Intent.EDIT && current != null
+        // Answers are cards, not apps: they don't fill Home. A follow-up on an answer stays an answer. "Keep" saves one.
+        if (route?.intent == Intent.QUESTION || (isEdit && current!!.id == null)) { showAnswer(p, ev, isEdit, current); return }
         val id = memory.saveApp(p, text, id = if (isEdit) current!!.id else null, state = if (isEdit) current!!.runtime.snapshot() else null)
         if (isEdit && before != null) undo.getOrPut(id) { ArrayDeque() }.apply { addLast(app.senfo.sul.SulPrinter.print(before.second)); while (size > 20) removeFirst() }
         // Learning: a quick correction right after a new app is a signal the first try missed something.
@@ -306,6 +308,27 @@ class Session(
         refreshApps()
         if (ev.warnings.isNotEmpty()) _notices.tryEmit("Made it, with a few rough edges")
         replyThroughPlugins(if (isEdit) "Done, I changed ${p.meta.title ?: "your app"}." else "Here is ${p.meta.title ?: "your app"}.")
+    }
+
+    private suspend fun showAnswer(p: Program, ev: AgentEvent.Done, isEdit: Boolean, current: OpenApp?) {
+        lastGen = null
+        val rt = if (isEdit) current!!.runtime.also { it.update(p) } else (_open.value?.takeIf { it.draft }?.runtime?.also { it.update(p) } ?: runtime(p, null))
+        if (!isEdit) _open.value?.takeIf { it.draft && it.runtime !== rt }?.runtime?.close()
+        val (missing, denied) = gate(p)
+        _open.value = OpenApp(null, rt, p, draft = false, missingKeys = missing, denied = denied)
+        _gen.value = Gen.Idle
+        replyThroughPlugins(p.meta.title ?: "Here is the answer.")
+    }
+
+    /** Saves the answer card on screen to Home, so it becomes a normal app. Returns its id. */
+    fun keepOpen(): String? {
+        val o = _open.value?.takeIf { it.id == null && !it.draft } ?: return null
+        val id = memory.saveApp(o.program, o.program.meta.title ?: "Answer", state = o.runtime.snapshot())
+        _open.value = o.copy(id = id)
+        wireSaving(id, o.runtime)
+        refreshApps()
+        _notices.tryEmit("Saved to Home")
+        return id
     }
 
     // ---------- self-upgrades ----------

@@ -112,7 +112,7 @@ object Golden {
         }
         fails += check(prog, t.checks, open)
         return GoldenResult(t, fails.isEmpty(), fails, trace.tokens, System.currentTimeMillis() - started, trace.repairs, routed?.intent,
-            if (trace.repairs > 0) trace.errors else emptyList(), runCatching { SulPrinter.print(prog) }.getOrDefault(""))
+            if (trace.repairs > 0) trace.errors else emptyList(), runCatching { SulPrinter.print(prog) }.getOrElse { e -> "PRINT FAILED: $e\n" + trace.outputs.joinToString("\n---\n") })
     }
 
     /** Runs the executable checks on a finished program, headless. */
