@@ -30,7 +30,7 @@ class ShellScreenshotsTest {
     @Test fun shell(): Unit = runBlocking {
         val scope = CoroutineScope(Dispatchers.Default)
         val reading = "app \"Reading\" icon=\"📚\" color=#FF8A00\nstate pages = 12\nstate log = [{day: \"Mon\", pages: 20}, {day: \"Tue\", pages: 35}, {day: \"Wed\", pages: 12}, {day: \"Thu\", pages: 41}, {day: \"Fri\", pages: 28}]\n" +
-            "root = Column(hero, Grid(Stat(\"Best day\", \"41 pages\", icon=\"🏆\"), Stat(\"Streak\", \"5 days\", icon=\"🔥\"), cols=2), Card(Chart(log, type=\"bar\", x=\"day\", y=\"pages\"), title=\"This week\"), Card(Stepper(\"Pages today\", bind=pages), Button(\"Log reading\", icon=\"➕\", full=true)), gap=14)\n" +
+            "root = Column(hero, Grid(Stat(\"Best day\", \"41 pages\", icon=\"🏆\"), Stat(\"Streak\", \"5 days\", icon=\"🔥\"), cols=2), Card(Chart(log, type=\"bar\", x=\"day\", y=\"pages\"), title=\"This week\"), Card(Stepper(\"Pages today\", bind=pages), Button(\"Log reading\", icon=\"📖\", full=true, on=[set(pages, 0)])), gap=14)\n" +
             "hero = Hero(sum(log, \"pages\") + \" pages\", sub=\"You're on a 5 day streak!\", icon=\"📚\")"
         val s = session(FakeModelClient { reading }, scope)
         for (ask in listOf("weather", "month spends", "todo list", "focus timer", "math quiz", "habits", "dice")) { s.ask(ask); s.settle(); s.close() }

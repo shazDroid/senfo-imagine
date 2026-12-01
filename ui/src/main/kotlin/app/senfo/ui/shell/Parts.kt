@@ -8,7 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
+import app.senfo.ui.theme.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,9 +45,14 @@ fun PromptBar(hint: String, busy: Boolean, platform: ShellPlatform, modifier: Mo
     var text by remember { mutableStateOf(initial) }
     fun send() { val t = text.trim(); if (t.isNotEmpty() && !busy) { onSend(t); text = "" } }
     Row(
-        modifier.fillMaxWidth().clip(Senfo.PillShape).background(c.surface).border(1.dp, c.line, Senfo.PillShape).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        modifier.fillMaxWidth().lifted(Senfo.PillShape, c.dark, 18.dp).clip(Senfo.PillShape).background(c.surface)
+            .then(if (c.dark) Modifier.border(1.dp, c.line, Senfo.PillShape) else Modifier).padding(start = 8.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(LocalMood.current.soft), contentAlignment = Alignment.Center) {
+            Text("✦", style = SenfoType.heading.copy(brush = Brand), fontSize = 18.sp)
+        }
+        Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
             if (text.isEmpty()) Text(hint, style = SenfoType.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
@@ -56,11 +61,11 @@ fun PromptBar(hint: String, busy: Boolean, platform: ShellPlatform, modifier: Mo
             )
         }
         if (platform.hasMic && text.isEmpty()) {
-            Pressable(Modifier.size(44.dp).clip(CircleShape).background(c.bg), onClick = { platform.listen { text = it } }) { Text("🎙️", fontSize = 18.sp) }
+            Pressable(Modifier.size(46.dp).clip(CircleShape).background(c.bg), onClick = { platform.listen { text = it } }) { Text("🎙️", fontSize = 18.sp) }
             Spacer(Modifier.width(6.dp))
         }
-        Pressable(Modifier.size(44.dp).clip(CircleShape).background(if (text.isBlank() || busy) SolidColor(c.line) else Brand), enabled = text.isNotBlank() && !busy, onClick = { send() }) {
-            if (busy) Spinner(18.dp, Color.White) else Text("↑", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Pressable(Modifier.size(46.dp).clip(CircleShape).background(if (busy) Brand else if (text.isBlank()) SolidColor(c.ink) else Brand), enabled = text.isNotBlank() && !busy, onClick = { send() }) {
+            if (busy) Spinner(18.dp, Color.White) else Text("↑", color = if (text.isBlank()) c.bg else Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -88,7 +93,7 @@ fun StatusPill(text: String, lines: Int, modifier: Modifier = Modifier) {
 @Composable
 fun Chip(label: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = LocalSenfoColors.current
-    val bg = if (c.dark) color.copy(alpha = 0.22f) else color.copy(alpha = 0.14f)
+    val bg = if (c.dark) color.copy(alpha = 0.22f) else color.copy(alpha = 0.16f)
     val fg = if (c.dark) Hsl.of(color).copy(l = 0.8f).toColor() else Hsl.of(color).copy(l = 0.3f).toColor()
     Pressable(modifier.clip(Senfo.PillShape).background(bg).padding(horizontal = 14.dp, vertical = 10.dp), onClick = onClick) {
         Text(label, color = fg, style = SenfoType.caption.copy(fontSize = 14.sp), fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -98,7 +103,7 @@ fun Chip(label: String, color: Color, modifier: Modifier = Modifier, onClick: ()
 @Composable
 fun RoundIcon(icon: String, modifier: Modifier = Modifier, bg: Color? = null, onClick: () -> Unit) {
     val c = LocalSenfoColors.current
-    Pressable(modifier.size(44.dp).clip(CircleShape).background(bg ?: c.surface).border(1.dp, c.line, CircleShape), onClick = onClick) { Text(icon, fontSize = 18.sp, color = c.ink) }
+    Pressable(modifier.size(44.dp).lifted(CircleShape, c.dark, 6.dp).clip(CircleShape).background(bg ?: c.surface), onClick = onClick) { Text(icon, fontSize = 18.sp, color = c.ink) }
 }
 
 @Composable
@@ -113,7 +118,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: String? 
 @Composable
 fun Panel(modifier: Modifier = Modifier, tint: Color? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalSenfoColors.current
-    Column(modifier.fillMaxWidth().clip(Senfo.CardShape).background(tint ?: c.surface).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    Column(modifier.fillMaxWidth().then(if (tint == null) Modifier.lifted(Senfo.CardShape, c.dark) else Modifier).clip(Senfo.CardShape).background(tint ?: c.surface).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }
 
 @Composable

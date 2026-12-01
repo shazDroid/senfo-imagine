@@ -6,7 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
+import app.senfo.ui.theme.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +49,7 @@ fun SChart(p: Props, m: Modifier) {
     val anim = remember(points.size, type) { Animatable(0f) }
     LaunchedEffect(points.size, type) { anim.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }
     val colors = seriesColors()
-    Column(m.fillMaxWidth().clip(Senfo.CardShape).background(c.surface).border(1.dp, c.line, Senfo.CardShape).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(m.surfaceBox(c), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         p.strOrNull("label")?.let { Text(it, style = SenfoType.heading, color = c.ink) }
         when (type) {
             "pie", "donut", "doughnut" -> PieChart(points, type != "pie", anim.value, colors)
@@ -197,7 +197,7 @@ fun SGauge(p: Props, m: Modifier) {
     val min = p.num("min", 0.0); val max = p.num("max", 100.0).let { if (it <= min) min + 1 else it }
     val raw = p.num("value", min)
     val frac by animateFloatAsState(((raw - min) / (max - min)).toFloat().coerceIn(0f, 1f), spring(stiffness = 200f), label = "gauge")
-    Column(m.fillMaxWidth().clip(Senfo.CardShape).background(c.surface).border(1.dp, c.line, Senfo.CardShape).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(m.surfaceBox(c), horizontalAlignment = Alignment.CenterHorizontally) {
         p.strOrNull("label")?.let { Text(it, style = SenfoType.caption, color = c.muted) }
         Canvas(Modifier.fillMaxWidth().height(110.dp)) {
             val r = minOf(size.width / 2, size.height) * 0.9f

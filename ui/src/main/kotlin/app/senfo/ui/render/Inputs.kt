@@ -59,12 +59,12 @@ fun SButton(p: Props, m: Modifier) {
         else -> mood.seed to mood.onSeed
     }
     var mod = if (p.bool("full")) m.fillMaxWidth() else m
-    mod = mod.heightIn(min = 48.dp).clip(Senfo.PillShape).background(if (enabled) bg else bg.copy(alpha = 0.4f))
+    mod = mod.heightIn(min = 50.dp).clip(Senfo.PillShape).background(if (enabled) bg else c.line)
     if (style.startsWith("outline")) mod = mod.border(1.5.dp, mood.seed, Senfo.PillShape)
     Pressable(mod, enabled, onClick = { p.fire("on") }) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            p.strOrNull("icon")?.let { Text(it, fontSize = 18.sp) }
-            Text(p.str("label", "OK"), style = SenfoType.body, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            p.strOrNull("icon")?.let { Text(it, fontSize = 17.sp) }
+            Text(p.str("label", "OK"), style = SenfoType.body, fontWeight = FontWeight.Bold, color = if (enabled) fg else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -103,7 +103,7 @@ fun SInput(p: Props, m: Modifier) {
             keyboardOptions = KeyboardOptions(keyboardType = when (type) { "number" -> KeyboardType.Decimal; "email" -> KeyboardType.Email; "password" -> KeyboardType.Password; "phone" -> KeyboardType.Phone; else -> KeyboardType.Text },
                 imeAction = if (type == "multiline") ImeAction.Default else ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { p.fire("onSubmit") }),
-            modifier = Modifier.fillMaxWidth().clip(Senfo.ItemShape).background(c.surface).border(1.dp, c.line, Senfo.ItemShape).padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().clip(Senfo.ItemShape).background(mood.soft).padding(horizontal = 16.dp, vertical = 15.dp),
             decorationBox = { inner ->
                 Box { if (text.isEmpty()) Text(p.str("hint", if (type == "number") "0" else "Type here…"), style = SenfoType.body, color = c.muted.copy(alpha = 0.7f)); inner() }
             },
@@ -119,7 +119,7 @@ fun SToggle(p: Props, m: Modifier) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(p.str("label"), style = SenfoType.body, color = inkColor(), modifier = Modifier.weight(1f))
         Switch(checked = on, onCheckedChange = { p.assignBind(it); p.fire("on", mapOf("value" to it)) },
-            colors = SwitchDefaults.colors(checkedTrackColor = mood.seed, checkedThumbColor = mood.onSeed, uncheckedTrackColor = c.line, uncheckedBorderColor = c.line))
+            colors = SwitchDefaults.colors(checkedTrackColor = mood.seed, checkedThumbColor = mood.onSeed, checkedBorderColor = mood.seed, uncheckedTrackColor = mood.container, uncheckedBorderColor = mood.container, uncheckedThumbColor = Color.White))
     }
 }
 
@@ -150,7 +150,7 @@ fun SSelect(p: Props, m: Modifier) {
     var open by remember { mutableStateOf(false) }
     FieldShell(p.strOrNull("label"), m) {
         Box {
-            Row(Modifier.fillMaxWidth().clip(Senfo.ItemShape).background(c.surface).border(1.dp, c.line, Senfo.ItemShape).clickable { open = true }.padding(horizontal = 16.dp, vertical = 14.dp),
+            Row(Modifier.fillMaxWidth().clip(Senfo.ItemShape).background(LocalMood.current.soft).clickable { open = true }.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(if (cur == null || Values.str(cur).isEmpty()) "Choose…" else optionLabel(cur), style = SenfoType.body, color = if (cur == null) c.muted else c.ink, modifier = Modifier.weight(1f))
                 Text("▾", color = c.muted)
@@ -176,7 +176,7 @@ fun SChips(p: Props, m: Modifier) {
         p.list("options").forEach { o ->
             val v = optionValue(o)
             val on = selected.any { Values.equal(it, v) }
-            Pressable(Modifier.clip(Senfo.PillShape).background(if (on) mood.seed else c.surface).border(1.dp, if (on) mood.seed else c.line, Senfo.PillShape), onClick = {
+            Pressable(Modifier.clip(Senfo.PillShape).background(if (on) mood.seed else mood.soft), onClick = {
                 val nv: Any? = if (multi) (if (on) selected.filterNot { Values.equal(it, v) } else selected + v) else v
                 p.assignBind(nv); p.fire("on", mapOf("value" to v))
             }) { Text(optionLabel(o), Modifier.padding(horizontal = 16.dp, vertical = 9.dp), style = SenfoType.body, fontWeight = FontWeight.SemiBold, color = if (on) mood.onSeed else c.ink) }
@@ -189,7 +189,7 @@ fun SStepper(p: Props, m: Modifier) {
     val mood = LocalMood.current; val c = LocalSenfoColors.current
     val v = Values.num(p.bound()); val step = p.num("step", 1.0)
     val min = p.num("min", Double.NEGATIVE_INFINITY); val max = p.num("max", Double.POSITIVE_INFINITY)
-    Row(m.fillMaxWidth().clip(Senfo.ItemShape).background(c.surface).border(1.dp, c.line, Senfo.ItemShape).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(m.fillMaxWidth().clip(Senfo.ItemShape).background(LocalMood.current.soft).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(p.str("label"), style = SenfoType.body, color = c.ink, modifier = Modifier.weight(1f).padding(start = 6.dp))
         Pressable(Modifier.size(40.dp).clip(CircleShape).background(mood.container), enabled = v - step >= min, onClick = { p.assignBind((v - step).coerceAtLeast(min)) }) { Text("−", fontSize = 22.sp, color = mood.onContainer) }
         Text(Values.fmtNum(v), style = SenfoType.title, color = c.ink, modifier = Modifier.widthIn(min = 56.dp), textAlign = TextAlign.Center)
@@ -213,7 +213,7 @@ fun SKeypad(p: Props, m: Modifier) {
                         k.equals("C", true) || k == "AC" || k == "⌫" || k == "DEL" -> Senfo.Bad.copy(alpha = 0.14f) to Senfo.Bad
                         else -> c.surface to c.ink
                     }
-                    Pressable(Modifier.weight(1f).aspectRatio(if (p.bool("big", true)) 1.15f else 1.6f).clip(RoundedCornerShapeDp(22)).background(bg).border(1.dp, if (bg == c.surface) c.line else Color.Transparent, RoundedCornerShapeDp(22)),
+                    Pressable(Modifier.weight(1f).aspectRatio(if (p.bool("big", true)) 1.15f else 1.6f).lifted(RoundedCornerShapeDp(22), c.dark || bg != c.surface, 3.dp).clip(RoundedCornerShapeDp(22)).background(bg),
                         onClick = { p.fire("on", mapOf("key" to k, "value" to k)) }) {
                         Text(k, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = fg)
                     }
@@ -259,7 +259,7 @@ fun SList(p: Props, m: Modifier) {
             val rowMod = Modifier.fillMaxWidth().let { mm -> if (p.has("onTap")) mm.clip(Senfo.ItemShape).clickable { p.ctx.rt.fire(p.expr("onTap"), locals) } else mm }
             if (template != null) {
                 val v = p.ctx.rt.safe { p.ctx.rt.evaluator(locals).eval(template) }
-                Box(rowMod) { RenderValue(v, rowCtx) }
+                Box(rowMod) { CompositionLocalProvider(LocalInList provides true) { RenderValue(v, rowCtx) } }
             } else DefaultRow(it, rowMod)
         }
         if (items.size > shown) Text("Show ${minOf(LIST_PAGE, items.size - shown)} more", style = SenfoType.caption, fontWeight = FontWeight.Bold, color = LocalMood.current.seed,
@@ -270,7 +270,7 @@ fun SList(p: Props, m: Modifier) {
 @Composable
 private fun DefaultRow(it: Any?, m: Modifier) {
     val c = LocalSenfoColors.current
-    Row(m.clip(Senfo.ItemShape).background(c.surface).border(1.dp, c.line, Senfo.ItemShape).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(m.clip(Senfo.ItemShape).background(LocalMood.current.soft).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
         if (it is Map<*, *>) {
             val title = it["title"] ?: it["name"] ?: it["text"] ?: it["label"] ?: it.values.firstOrNull()
             val sub = it.entries.filter { e -> e.value !== title && e.key != "id" && e.key != "ts" }.take(2).joinToString(" · ") { e -> Values.str(e.value) }
@@ -298,7 +298,7 @@ fun STable(p: Props, m: Modifier) {
     val sorted = sortCol?.let { sc -> rows.sortedWith { a, b -> Values.compare((a as? Map<*, *>)?.get(sc), (b as? Map<*, *>)?.get(sc)) }.let { if (desc) it.reversed() else it } } ?: rows
     val pages = (sorted.size + pageSize - 1) / pageSize
     val wide = cols.size > 3
-    Column(m.fillMaxWidth().clip(Senfo.CardShape).background(c.surface).border(1.dp, c.line, Senfo.CardShape)) {
+    Column(m.fillMaxWidth().lifted(Senfo.CardShape, c.dark).clip(Senfo.CardShape).background(c.surface)) {
         Column(if (wide) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
             Row(Modifier.background(mood.soft).padding(horizontal = 14.dp, vertical = 10.dp)) {
                 cols.forEachIndexed { i, col ->

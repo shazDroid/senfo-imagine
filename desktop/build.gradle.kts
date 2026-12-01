@@ -30,4 +30,5 @@ tasks.test {
     useJUnitPlatform()
     systemProperty("senfo.shots", rootProject.file("docs/screenshots").absolutePath)
     systemProperty("java.awt.headless", "true")
+    systemProperty("senfo.fonts", rootProject.file("app/src/main/res/font").absolutePath)
 }

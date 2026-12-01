@@ -5,7 +5,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
+import app.senfo.ui.theme.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +43,7 @@ fun STimer(p: Props, m: Modifier) {
     }
     val frac = if (up) ((left % 60) / 60f) else if (total == 0L) 0f else left.toFloat() / total
     val animFrac by animateFloatAsState(frac, tween(900, easing = LinearEasing), label = "t")
-    Column(m.fillMaxWidth().clip(Senfo.CardShape).background(c.surface).border(1.dp, c.line, Senfo.CardShape).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(m.fillMaxWidth().lifted(Senfo.CardShape, c.dark).clip(Senfo.CardShape).background(c.surface).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         p.strOrNull("label")?.let { Text(it, style = SenfoType.heading, color = c.ink) }
         Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
@@ -75,7 +75,7 @@ fun SQuiz(p: Props, m: Modifier) {
     var picked by remember(qs) { mutableStateOf<Int?>(null) }
     var score by remember(qs) { mutableIntStateOf(0) }
     val done = idx >= qs.size
-    Column(m.fillMaxWidth().clip(Senfo.CardShape).background(c.surface).border(1.dp, c.line, Senfo.CardShape).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(m.fillMaxWidth().lifted(Senfo.CardShape, c.dark).clip(Senfo.CardShape).background(c.surface).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (done) {
             val pct = score * 100 / qs.size
             val bounce = rememberInfiniteTransition(label = "b").animateFloat(0.9f, 1.1f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "s")
@@ -102,12 +102,16 @@ fun SQuiz(p: Props, m: Modifier) {
         Text(Values.str(q["q"] ?: q["question"] ?: q["text"]), style = SenfoType.title, color = c.ink)
         options.forEachIndexed { i, o ->
             val state = when { picked == null -> 0; i == answer -> 1; i == picked -> 2; else -> 3 }
-            val bg = when (state) { 1 -> Senfo.Good.copy(alpha = 0.16f); 2 -> Senfo.Bad.copy(alpha = 0.14f); else -> c.bg }
-            val border = when (state) { 1 -> Senfo.Good; 2 -> Senfo.Bad; else -> c.line }
+            val bg = when (state) { 1 -> Senfo.Good.copy(alpha = 0.16f); 2 -> Senfo.Bad.copy(alpha = 0.14f); else -> mood.soft }
+            val border = when (state) { 1 -> Senfo.Good; 2 -> Senfo.Bad; else -> Color.Transparent }
             Pressable(Modifier.fillMaxWidth().clip(Senfo.ItemShape).background(bg).border(1.5.dp, border, Senfo.ItemShape), enabled = picked == null, onClick = {
                 picked = i; if (i == answer) { score++; p.ctx.rt.host.haptic("success") } else p.ctx.rt.host.haptic("error")
             }) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(30.dp).clip(CircleShape).background(if (state == 0) c.surface else Color.Transparent), contentAlignment = Alignment.Center) {
+                        Text(('A' + i).toString(), style = SenfoType.caption, fontWeight = FontWeight.Bold, color = mood.seed)
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Text(o, style = SenfoType.body, fontWeight = FontWeight.SemiBold, color = c.ink, modifier = Modifier.weight(1f))
                     Text(when (state) { 1 -> "✅"; 2 -> "❌"; else -> "" }, fontSize = 18.sp)
                 }
@@ -138,7 +142,7 @@ fun SFlashcards(p: Props, m: Modifier) {
     Column(m.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().height(230.dp).graphicsLayer { rotationY = rot; cameraDistance = 14f * density }
             .clip(Senfo.CardShape).background(if (rot <= 90f) mood.gradient else Brush.linearGradient(listOf(c.surface, c.surface)))
-            .border(1.dp, c.line, Senfo.CardShape).clickable { flipped = !flipped }.padding(24.dp), contentAlignment = Alignment.Center) {
+            .clickable { flipped = !flipped }.padding(24.dp), contentAlignment = Alignment.Center) {
             if (rot <= 90f) Text(Values.str(card["front"] ?: card["q"] ?: card["word"]), style = SenfoType.display.copy(fontSize = 34.sp), color = mood.onSeed, textAlign = TextAlign.Center)
             else Text(Values.str(card["back"] ?: card["a"] ?: card["meaning"]), style = SenfoType.title, color = c.ink, textAlign = TextAlign.Center, modifier = Modifier.graphicsLayer { rotationY = 180f })
         }

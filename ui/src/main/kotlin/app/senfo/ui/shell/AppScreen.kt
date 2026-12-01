@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import app.senfo.ui.theme.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,9 +48,10 @@ fun AppScreen(
                 else if (working != null) { Shimmer(Modifier.fillMaxWidth().height(200.dp)); Shimmer(Modifier.fillMaxWidth().height(120.dp)); Shimmer(Modifier.fillMaxWidth().height(90.dp)) }
             }
         }
-        AnimatedVisibility(working != null, Modifier.align(Alignment.TopCenter).padding(top = 70.dp), enter = fadeIn() + slideInVertically(), exit = fadeOut()) {
+        AnimatedVisibility(working != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp), enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
             working?.let { w -> Row(verticalAlignment = Alignment.CenterVertically) { StatusPill(w.status, w.lines); Spacer(Modifier.width(8.dp)); RoundIcon("✕", onClick = onCancel) } }
         }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(110.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.bg.copy(alpha = 0f), c.bg))))
         Column(Modifier.align(Alignment.BottomCenter).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             (gen as? Gen.Failed)?.let { f -> ErrorCard(f, onRetry = { onDismiss(); onEdit(f.ask) }, onDismiss = onDismiss) }
             PromptBar(if (open?.id != null) "Change anything… “make it pink”, “add a chart”" else "Describe your app…", working != null, platform, onSend = onEdit)

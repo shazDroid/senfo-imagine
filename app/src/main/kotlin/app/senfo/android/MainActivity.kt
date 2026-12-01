@@ -73,6 +73,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         app.host.activity = this
         handleShare(intent)
+        app.senfo.ui.theme.Fonts.sans = androidx.compose.ui.text.font.FontFamily(
+            androidx.compose.ui.text.font.Font(app.senfo.R.font.jakarta_regular, androidx.compose.ui.text.font.FontWeight.Normal),
+            androidx.compose.ui.text.font.Font(app.senfo.R.font.jakarta_medium, androidx.compose.ui.text.font.FontWeight.Medium),
+            androidx.compose.ui.text.font.Font(app.senfo.R.font.jakarta_semibold, androidx.compose.ui.text.font.FontWeight.SemiBold),
+            androidx.compose.ui.text.font.Font(app.senfo.R.font.jakarta_bold, androidx.compose.ui.text.font.FontWeight.Bold),
+            androidx.compose.ui.text.font.Font(app.senfo.R.font.jakarta_extrabold, androidx.compose.ui.text.font.FontWeight.ExtraBold),
+        )
         setContent {
             CompositionLocalProvider(LocalPlatformUi provides app.platformUi) {
                 SenfoShell(app.session, platform, openUrl = app.host::openUrl)

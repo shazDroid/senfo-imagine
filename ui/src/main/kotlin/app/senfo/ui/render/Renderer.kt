@@ -4,7 +4,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
+import app.senfo.ui.theme.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -176,11 +177,13 @@ fun SCard(p: Props, m: Modifier) {
         else -> (p.strOrNull("bg")?.let { Mood.parseColor(it) } ?: c.surface) to c.ink
     }
     val shape = Senfo.CardShape
-    var mod = m.fillMaxWidth().clip(shape)
+    var mod = m.fillMaxWidth()
+    if (tone == "plain" || tone == "glass") mod = mod.lifted(shape, c.dark)
+    mod = mod.clip(shape)
     mod = if (tone == "gradient") mod.background(mood.gradient) else mod.background(bg)
-    if (tone == "plain" || tone == "glass") mod = mod.border(1.dp, c.line, shape)
-    CompositionLocalProvider(LocalInk provides fg) {
-        Column(mod.padding(18.dp), verticalArrangement = Arrangement.spacedBy(p.num("gap", 10.0).dp)) {
+    val compact = LocalInList.current
+    CompositionLocalProvider(LocalInk provides fg, LocalInCard provides true, LocalInList provides false) {
+        Column(mod.padding(horizontal = if (compact) 16.dp else 20.dp, vertical = if (compact) 6.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(p.num("gap", 10.0).dp)) {
             p.strOrNull("title")?.let { Text(it, style = SenfoType.heading, color = fg) }
             p.children().forEach { RenderValue(it, p.ctx.deeper()) }
         }
@@ -190,6 +193,17 @@ fun SCard(p: Props, m: Modifier) {
 /** Ink colour inherited by text inside tinted cards. */
 val LocalInk = compositionLocalOf<Color?> { null }
 
+/** True for rows of a List, so cards there are compact. */
+val LocalInList = compositionLocalOf { false }
+
+/** True inside a Card, so charts and gauges don't draw a second card inside it. */
+val LocalInCard = compositionLocalOf { false }
+
+/** Standalone components get their own lifted card; inside a Card they sit flat. */
+@Composable
+fun Modifier.surfaceBox(c: SenfoColors): Modifier =
+    if (LocalInCard.current) fillMaxWidth() else fillMaxWidth().lifted(Senfo.CardShape, c.dark).clip(Senfo.CardShape).background(c.surface).padding(18.dp)
+
 @Composable
 fun STabs(p: Props, m: Modifier) {
     val kids = p.children()
@@ -198,7 +212,7 @@ fun STabs(p: Props, m: Modifier) {
     val sel = if (p.has("bind")) Values.num(p.bound()).toInt() else local
     val mood = LocalMood.current; val c = LocalSenfoColors.current
     Column(m.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth().clip(Senfo.PillShape).background(c.surface).border(1.dp, c.line, Senfo.PillShape).padding(4.dp)) {
+        Row(Modifier.fillMaxWidth().lifted(Senfo.PillShape, c.dark, 6.dp).clip(Senfo.PillShape).background(c.surface).padding(5.dp)) {
             kids.indices.forEach { i ->
                 val on = i == sel
                 Box(Modifier.weight(1f).clip(Senfo.PillShape).background(if (on) mood.seed else Color.Transparent)
@@ -255,23 +269,29 @@ fun SText(p: Props, m: Modifier) {
 fun SHero(p: Props, m: Modifier) {
     val mood = LocalMood.current
     val float = rememberInfiniteTransition(label = "float")
-    val dy by float.animateFloat(-6f, 6f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "dy")
-    val bg = when (p.str("tone")) { "dark" -> Brush.linearGradient(listOf(Color(0xFF15171C), Color(0xFF2A2E36))); "soft" -> Brush.linearGradient(listOf(mood.container, mood.soft)); else -> mood.gradient }
-    val fg = if (p.str("tone") == "soft") mood.onContainer else if (p.str("tone") == "dark") Color.White else mood.onSeed
-    Box(m.fillMaxWidth().clip(Senfo.CardShape).background(bg).drawBehind {
-        // soft decorative circles
-        drawCircle(Color.White.copy(alpha = 0.10f), radius = size.height * 0.75f, center = androidx.compose.ui.geometry.Offset(size.width * 0.95f, size.height * 0.05f))
-        drawCircle(Color.White.copy(alpha = 0.06f), radius = size.height * 0.45f, center = androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height * 1.1f))
-    }.padding(22.dp)) {
+    val dy by float.animateFloat(-5f, 5f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "dy")
+    val tone = p.str("tone")
+    val bg = when (tone) { "dark" -> Brush.linearGradient(listOf(Color(0xFF17161C), Color(0xFF2B2A33))); "soft" -> Brush.linearGradient(listOf(mood.container, mood.soft)); else -> mood.gradient }
+    val fg = if (tone == "soft") mood.onContainer else if (tone == "dark") Color.White else mood.onSeed
+    val glow = if (fg == Color.White) Color.White else mood.seed
+    Box(m.fillMaxWidth().lifted(Senfo.CardShape, LocalSenfoColors.current.dark || tone == "soft", 14.dp).clip(Senfo.CardShape).background(bg).drawBehind {
+        drawCircle(glow.copy(alpha = 0.16f), radius = size.height * 0.9f, center = androidx.compose.ui.geometry.Offset(size.width * 1.02f, -size.height * 0.1f))
+        drawCircle(glow.copy(alpha = 0.10f), radius = size.height * 0.5f, center = androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 1.15f))
+        drawCircle(glow.copy(alpha = 0.08f), radius = size.height * 0.22f, center = androidx.compose.ui.geometry.Offset(size.width * 0.05f, size.height * 0.08f))
+    }.padding(horizontal = 22.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (p.loading("title")) Shimmer(Modifier.width(120.dp).height(40.dp), light = true)
                 else Text(p.str("title"), style = SenfoType.display, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                p.strOrNull("sub")?.takeIf { it.isNotBlank() }?.let { Text(it, style = SenfoType.body.copy(fontWeight = FontWeight.Medium), color = fg.copy(alpha = 0.85f)) }
+                p.strOrNull("sub")?.takeIf { it.isNotBlank() }?.let { Text(it, style = SenfoType.body.copy(fontWeight = FontWeight.Medium), color = fg.copy(alpha = 0.82f)) }
                 p.failed("title")?.let { Text(it, style = SenfoType.caption, color = fg.copy(alpha = 0.8f)) }
             }
             val art = p.strOrNull("icon") ?: p.strOrNull("art")
-            if (!art.isNullOrBlank()) Text(art, fontSize = 64.sp, modifier = Modifier.graphicsLayer { translationY = dy })
+            if (!art.isNullOrBlank()) {
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.size(84.dp).graphicsLayer { translationY = dy; rotationZ = -6f }.clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = if (tone == "soft") 0.7f else 0.22f)),
+                    contentAlignment = Alignment.Center) { Text(art, fontSize = 46.sp) }
+            }
         }
     }
 }
@@ -280,10 +300,10 @@ fun SHero(p: Props, m: Modifier) {
 fun SStat(p: Props, m: Modifier) {
     val mood = LocalMood.current; val c = LocalSenfoColors.current
     val tinted = p.str("tone") == "mood"
-    Column(m.clip(Senfo.CardShape).background(if (tinted) mood.container else c.surface).border(1.dp, if (tinted) Color.Transparent else c.line, Senfo.CardShape).padding(16.dp),
+    Column((if (tinted) m else m.lifted(Senfo.CardShape, c.dark)).clip(Senfo.CardShape).background(if (tinted) mood.container else c.surface).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            p.strOrNull("icon")?.let { Box(Modifier.size(34.dp).clip(CircleShape).background(mood.soft), contentAlignment = Alignment.Center) { Text(it, fontSize = 18.sp) } }
+            p.strOrNull("icon")?.let { Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (tinted) c.surface.copy(alpha = 0.7f) else mood.container), contentAlignment = Alignment.Center) { Text(it, fontSize = 18.sp) } }
             Text(p.str("label"), style = SenfoType.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (p.loading("value")) Shimmer(Modifier.width(80.dp).height(28.dp))

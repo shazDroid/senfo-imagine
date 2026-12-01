@@ -23,6 +23,8 @@ import java.io.File
 object Shots {
     val outDir: File = File(System.getProperty("senfo.shots") ?: "build/shots").apply { mkdirs() }
 
+    init { DesktopFonts.install() }
+
     fun render(name: String, widthDp: Int = 412, heightDp: Int = 900, dark: Boolean = false, frames: Int = 90, content: @Composable () -> Unit): File {
         val density = 2f
         val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
