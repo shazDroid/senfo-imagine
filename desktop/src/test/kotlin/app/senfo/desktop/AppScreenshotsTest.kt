@@ -39,4 +39,14 @@ class AppScreenshotsTest {
         val rt = Shots.runtime(Blueprints.byName("spends")!!.source, fakeHttp, host, spendsData())
         Shots.render("app-spends-dark", dark = true) { Shots.Phone { SenfoAppView(rt) } }
     }
+
+    /** Renders the apps a real model made in the last human-style live run, so a person can look at them. Dev only. */
+    @Test fun liveAppsRender(): Unit = runBlocking {
+        val dir = java.io.File("../core/build/human-live")
+        val files = dir.listFiles { f -> f.name.endsWith(".sul") }?.sortedBy { it.name } ?: return@runBlocking
+        for (f in files) {
+            val rt = runCatching { Shots.runtime(f.readText(), fakeHttp, host, spendsData()) }.getOrNull() ?: continue
+            runCatching { Shots.render("live-" + f.nameWithoutExtension, frames = 40) { Shots.Phone { SenfoAppView(rt) } } }
+        }
+    }
 }

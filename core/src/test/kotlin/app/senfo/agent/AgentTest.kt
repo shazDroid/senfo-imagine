@@ -198,4 +198,13 @@ class AgentTest {
         assertTrue(pp.parts["lessons"]!! <= 300, "lessons ${pp.parts["lessons"]}")
         assertTrue(pp.lessonIds.size in 1..29)
     }
+
+    @Test fun humanSpellingRoutesLikeTheRealWord() {
+        // both seen in the human-style live run, where they cost a full Sonnet build
+        assertEquals(Intent.QUESTION, router.route("wat is the diffrence btwn rice n quinoa").intent)
+        val calc = router.route("calcultor")
+        assertEquals(Intent.INSTANT, calc.intent); assertEquals("calculator", calc.blueprint?.name)
+        assertEquals(Intent.INSTANT, router.route("bro show me wether").intent)
+        assertEquals(Intent.NEW, router.route("make a whether or not decision helper").intent, "real words are left alone")
+    }
 }

@@ -54,7 +54,8 @@ class Router(private val pack: () -> HarnessPack = { HarnessPack.default }) {
         if (intent == Intent.NEW || intent == Intent.LESSON) {
             val bp = matchBlueprint(t)
             if (bp != null) {
-                val extra = contentWords(words).filterNot { w -> bp.match.any { m -> m.split(' ').contains(w) } }
+                val fixed = fixTypos(t).trim().split(' ').filter { it.isNotEmpty() }
+                val extra = contentWords(fixed).filterNot { w -> bp.match.any { m -> m.split(' ').contains(w) } }
                 blueprint = bp
                 if (extra.size <= p.limit("blueprint_extra_words", 1) && words.size <= p.limit("blueprint_max_words", 6)) finalIntent = Intent.INSTANT
             }
@@ -68,9 +69,17 @@ class Router(private val pack: () -> HarnessPack = { HarnessPack.default }) {
         return Route(finalIntent, tier, blueprint, contracts, targets, why = listOfNotNull(key, blueprint?.name?.let { "bp:$it" }, targets.takeIf { it.isNotEmpty() }?.joinToString(",") { it.title }).joinToString(" "))
     }
 
-    fun matchBlueprint(t: String): Blueprint? = Blueprints.all
+    fun matchBlueprint(t: String): Blueprint? = exactBlueprint(t) ?: exactBlueprint(fixTypos(t))
+
+    private fun exactBlueprint(t: String): Blueprint? = Blueprints.all
         .map { bp -> bp to bp.match.filter { m -> containsWord(t, m) }.maxOfOrNull { it.length } }
         .filter { it.second != null }.maxByOrNull { it.second!! }?.first
+
+    /** "calcultor" → "calculator": a misspelled ready-made app should still open for free. Only long words, small distance. */
+    private val vocab by lazy { Blueprints.all.flatMap { bp -> bp.match.flatMap { it.split(' ') } }.filter { it.length >= 5 }.toSet() }
+    private fun fixTypos(t: String): String = " " + t.trim().split(' ').joinToString(" ") { w ->
+        if (w.length < 5 || w in vocab) w else vocab.firstOrNull { v -> kotlin.math.abs(v.length - w.length) <= 2 && distance(v, w) <= (if (w.length >= 8) 2 else 1) } ?: w
+    } + " "
 
     /** Core layout contracts plus the best-matching ones by tag, capped by the pack limits. */
     fun pickContracts(t: String, intent: Intent, current: Program?): List<Contract> {
@@ -107,9 +116,25 @@ class Router(private val pack: () -> HarnessPack = { HarnessPack.default }) {
     companion object {
         private val filler = setOf("make", "me", "a", "an", "the", "app", "create", "build", "show", "open", "please", "for", "my", "i", "want", "need", "give", "simple", "quick", "new", "bro", "can", "you", "some", "to", "of", "and", "with", "on", "in", "it", "this", "that", "", "let's", "lets", "track", "tracker", "log", "manage", "keep", "small", "little", "cool", "nice")
         fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}?' ]+"), " ").replace("?", " ? ").replace(Regex("\\s+"), " ").trim()
+            .split(' ').joinToString(" ") { chat[it] ?: it }
+
+        /** How people actually type. Mapped before routing so "wat is the diffrence btwn rice n quinoa" is a question. */
+        private val chat = mapOf("wat" to "what", "wht" to "what", "whats" to "what", "wats" to "what", "hw" to "how", "u" to "you", "ur" to "your",
+            "pls" to "please", "plz" to "please", "smth" to "something", "sth" to "something", "diff" to "difference", "diffrence" to "difference",
+            "differnce" to "difference", "btwn" to "between", "b/w" to "between", "n" to "and", "tmrw" to "tomorrow", "tmr" to "tomorrow", "2moro" to "tomorrow",
+            "wether" to "weather", "weathr" to "weather", "todo's" to "todo", "todos" to "todo", "rn" to "now", "abt" to "about", "shud" to "should")
+
+        fun distance(a: String, b: String): Int {
+            val d = IntArray(b.length + 1) { it }
+            for (i in 1..a.length) {
+                var prev = d[0]; d[0] = i
+                for (j in 1..b.length) { val tmp = d[j]; d[j] = minOf(d[j] + 1, d[j - 1] + 1, prev + if (a[i - 1] == b[j - 1]) 0 else 1); prev = tmp }
+            }
+            return d[b.length]
+        }
         fun containsWord(t: String, k: String): Boolean = if (k == "?") t.contains(" ? ") else norm(k).let { n -> t.contains(" $n ") || t.contains(" ${n}s ") || t.contains(" ${n}es ") }
         fun contentWords(w: List<String>) = w.filter { it !in filler && it != "?" }
-        private val qStarts = listOf("what", "why", "how", "who", "when", "where", "which", "is", "are", "does", "do", "can", "should", "explain")
+        private val qStarts = listOf("what", "why", "how", "who", "when", "where", "which", "is", "are", "does", "do", "can", "should", "explain", "difference")
         fun isQuestion(t: String): Boolean {
             val first = t.trim().substringBefore(' ')
             val looksLikeMaker = Regex(" (make|build|create|app|tracker|game|map|chart|graph|timer|list|calculator|now|live|today) ").containsMatchIn(t)

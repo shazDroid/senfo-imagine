@@ -59,6 +59,8 @@ class HumanLiveTest {
         val counting = ModelClient { req -> direct.stream(req).onEach { if (it is ModelEvent.Done) cents += it.costCents } }
         val host = object : HostBridge { override suspend fun request(capability: String, reason: String) = true }
         val details = StringBuilder()
+        val appsDir = File("build/human-live").apply { deleteRecursively(); mkdirs() }
+        var shot = 0
         val out = StringBuilder("# Human-style live run (direct Anthropic, Haiku 5.5 + Sonnet 5.5)\n\n")
         var steps = 0; var good = 0
         for ((i, conv) in conversations.withIndex()) {
@@ -93,6 +95,7 @@ class HumanLiveTest {
                     else -> "nothing on screen" + (notices.lastOrNull()?.let { " · notice: $it" } ?: "")
                 }
                 if (st is Say) { steps++; if (g !is Gen.Failed && g !is Gen.Working && (o != null || notices.isNotEmpty()) && !result.contains("PROBLEMS")) good++ }
+                if (st is Say && o != null) runCatching { File(appsDir, "%02d-%s.sul".format(++shot, name.replace(Regex("\\W+"), "-"))).writeText(app.senfo.sul.SulPrinter.print(o.program)) }
                 val tr = if (st is Say) s.recentTraces(1).firstOrNull() else null
                 val routed = tr?.let { "${it["intent"]}/${it["outcome"]}" } ?: ""
                 details.append("### [$name] $label → $routed\n```\n${o?.program?.let { runCatching { app.senfo.sul.SulPrinter.print(it) }.getOrNull() }?.take(2500) ?: result}\n```\n")
