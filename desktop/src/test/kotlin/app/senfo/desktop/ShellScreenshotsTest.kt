@@ -62,7 +62,10 @@ class ShellScreenshotsTest {
         keyed.ask("popular movies from tmdb"); keyed.settle()
         Shots.render("shell-key", frames = 40) { SenfoShell(keyed) }
 
-        Shots.render("shell-learned", frames = 30) { SenfoShell(s.also { }, platform = object : app.senfo.ui.shell.ShellPlatform {}) .also { } }
+        Shots.render("shell-learned", frames = 30) {
+            app.senfo.ui.shell.LearnedScreen(s.lessonsForScreen(), s.factsForScreen(), app.senfo.ui.shell.UsageStats(8, 7, 0, 0), {}, {}, {}, {})
+        }
+        Shots.render("shell-settings", frames = 30) { app.senfo.ui.shell.SettingsScreen(s.settings.value, listOf("tmdb"), {}, {}, {}) }
         scope.cancel()
         assertTrue(home.length() > 10_000 && homeDark.length() > 10_000)
     }
