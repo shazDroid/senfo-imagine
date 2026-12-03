@@ -70,6 +70,11 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
+      # Keep one debug key across runs, so a new test APK installs over the last one without losing data.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: senfo-debug-keystore-v1
       - name: Build
         run: |
           set -o pipefail
@@ -136,3 +141,28 @@ jobs:
           path: release-start.png
           if-no-files-found: ignore
 
+
+  test-build:
+    name: Test APK as a private draft release
+    # Only after the release APK started cleanly on the emulator. A draft release is visible only to people
+    # with push access, so the APK is not public even though the repository is.
+    needs: release-smoke
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: senfo-release, path: release }
+      - name: Replace the draft
+        run: |
+          apk="senfo-imagine-${GITHUB_SHA::7}.apk"
+          cp "$(ls release/apk/release/*.apk | head -1)" "$apk"
+          for id in $(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft and .name == "Senfo test build") | .id'); do
+            gh api -X DELETE "repos/$GH_REPO/releases/$id"
+          done
+          gh release create "test-${GITHUB_SHA::7}" "$apk" --draft --target "$GITHUB_SHA" --title "Senfo test build" \
+            --notes "Release build from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}, shrunk with R8 and started on an emulator in CI. Signed with the debug key unless the SENFO_KEYSTORE secrets are set. No API keys inside: add yours in Settings → AI models."
