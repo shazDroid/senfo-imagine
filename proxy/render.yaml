@@ -1,0 +1,18 @@
+# One-click deploy on Render. Keys are set in the dashboard, never committed.
+services:
+  - type: web
+    name: senfo-proxy
+    runtime: node
+    rootDir: proxy
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: SENFO_APP_TOKENS
+        sync: false
+      - key: DAILY_BUDGET_CENTS
+        value: "50"

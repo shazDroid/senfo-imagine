@@ -1,0 +1,17 @@
+# match: spends, spending, expenses, expense, budget, money, month spends, transactions, where did my money go
+app "Month Spends" icon="💸" color=#00B8A9
+port out spends: Table = store("spends")
+data txns = store("spends")
+data thisMonth = filter(txns, t => startsWith(t.date, slice(today(), 0, 7)))
+data total = sum(thisMonth, "amount")
+data byCat = groupBy(thisMonth, "category", sum="amount")
+state amount = null
+state category = "Food"
+state note = ""
+fn add() = if(amount > 0, [save("spends", {date: today(), amount: amount, category: category, note: note}), set(amount, null), set(note, ""), toast("Saved")])
+root = Column(hero, stats, Tabs(chart, table, titles=["By category", "All"]), form, gap=14)
+hero = Hero(money(total, "₹"), sub="Spent in " + month(now()) + " · " + plural(len(thisMonth), "payment"), icon="💸")
+stats = Row(Stat("Biggest", byCat[0].key ?? "–", icon="🏷️"), Stat("Avg / day", money(total / max(1, num(date(now(), "d"))), "₹"), icon="📅"))
+chart = Chart(byCat, type="donut", x="key", y="sum")
+table = Table(sort(thisMonth, "date", desc=true), cols=["date", "category", "amount", "note"])
+form = Card(Input("Amount", bind=amount, type="number"), Chips(["Food", "Rent", "Travel", "Bills", "Fun", "Other"], bind=category), Input("Note", bind=note, hint="optional"), Row(Button("Add spend", on=add, icon="➕"), Button("Import CSV", on=importCsv("spends"), style="tonal")), title="New spend")

@@ -1,0 +1,5 @@
+# match: timer, focus timer, pomodoro, countdown, study timer
+app "Focus" icon="⏳" color=#FF5C8A
+state sessions = 0
+root = Column(Hero("Deep focus", sub=plural(sessions, "session") + " today", icon="🎧"), Chips(["15", "25", "50"], bind=mins), Timer(num(mins) * 60, label="Focus block", onDone=[inc(sessions), toast("Take a 5 minute break ☕")]), gap=14)
+state mins = "25"

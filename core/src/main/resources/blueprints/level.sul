@@ -1,0 +1,5 @@
+# match: spirit level, level, bubble level, tilt, accelerometer, sensor
+app "Level" icon="📐" color=#2ECC71
+need sensor:accelerometer
+data acc = sensor("accelerometer", hz=15)
+root = Column(Hero(abs(round(acc.x * 9)) < 2 ? "Level ✓" : round(acc.x * 9) + "°", sub="Lay the phone on a surface", icon="📐"), Gauge(acc.x, min=-10, max=10, label="Left / right", unit="m/s²"), Gauge(acc.y, min=-10, max=10, label="Front / back", unit="m/s²"), gap=14)

@@ -1,0 +1,8 @@
+# match: calculator, calc, calculate, add numbers, maths sum
+app "Calculator" icon="🧮" color=#FF7A59
+state expr = ""
+state result = ""
+fn press(k) = if(k == "C", [set(expr, ""), set(result, "")], if(k == "=", set(result, calc(expr)), if(k == "⌫", set(expr, slice(expr, 0, len(expr) - 1)), set(expr, expr + k))))
+root = Column(screen, keys, gap=16)
+screen = Card(Text(expr == "" ? "0" : expr, style="heading", align="end", color="muted"), Text(result == "" ? (expr == "" ? "0" : calc(expr)) : result, style="display", align="end"), tone="soft", gap=4)
+keys = Keypad(["C","⌫","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","(","0",".","="], on=press(key), cols=4)

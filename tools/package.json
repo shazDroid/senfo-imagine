@@ -1,0 +1,9 @@
+{
+  "name": "senfo-tools",
+  "private": true,
+  "type": "module",
+  "description": "Dev tools: runs generated games in headless Chromium for the game kit test.",
+  "dependencies": {
+    "playwright": "1.49.1"
+  }
+}

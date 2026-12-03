@@ -1,0 +1,16 @@
+{
+  "name": "senfo-proxy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Thin key-holding proxy for Senfo Imagine: routes tiers to models, streams normalized SSE, caps spend.",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0"
+  }
+}

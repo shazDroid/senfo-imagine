@@ -14,7 +14,12 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     testImplementation("org.xerial:sqlite-jdbc:3.49.1.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
-    testImplementation("io.github.dokar3:quickjs-kt:1.0.3")
+    implementation("io.github.dokar3:quickjs-kt:1.0.3")
+    implementation("com.anthropic:anthropic-java:3.3.0")
 }
 
 tasks.test { useJUnitPlatform() }
+
+tasks.withType<Test>().configureEach {
+    systemProperty("senfo.shots", rootProject.file("docs/screenshots").absolutePath)
+}

@@ -1,0 +1,3 @@
+# match: flashcards, vocabulary, learn spanish, learn words, study cards
+app "Spanish Basics" icon="🇪🇸" color=#FF7A59 kind=lesson
+root = Column(Hero("Spanish basics", sub="Tap a card to see the answer", icon="🇪🇸"), Flashcards([{front: "Hola", back: "Hello"}, {front: "Gracias", back: "Thank you"}, {front: "Por favor", back: "Please"}, {front: "Agua", back: "Water"}, {front: "Amigo", back: "Friend"}]), gap=14)

@@ -1,0 +1,9 @@
+# match: weather, forecast, temperature, rain, will it rain, how hot, how cold
+app "Weather" icon="⛅" color=#4FA3FF
+need location, http:api.open-meteo.com
+data wx = get("https://api.open-meteo.com/v1/forecast?latitude={loc.lat}&longitude={loc.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto")
+data days = wx.daily
+root = Column(hero, stats, week, gap=14)
+hero = Hero(round(wx.current.temperature_2m) + "°", sub=(loc.city ?? "Your location") + " · " + weatherText(wx.current.weather_code), icon=weatherIcon(wx.current.weather_code))
+stats = Grid(Stat("Feels like", round(wx.current.apparent_temperature) + "°", icon="🌡️"), Stat("Wind", round(wx.current.wind_speed_10m) + " km/h", icon="💨"), Stat("Humidity", wx.current.relative_humidity_2m + "%", icon="💧"), Stat("Tomorrow", round(days[1].temperature_2m_max) + "°", icon=weatherIcon(days[1].weather_code)), cols=2)
+week = Chart(days, type="area", x="time", y="temperature_2m_max", label="Next 7 days")

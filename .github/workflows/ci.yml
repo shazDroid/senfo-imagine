@@ -1,0 +1,168 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      golden_proxy:
+        description: "Run the live golden suite against this Senfo proxy URL (optional)"
+        required: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proxy:
+    name: Proxy (Node)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: proxy } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: proxy/package-lock.json }
+      - run: npm ci
+      - run: npm test
+
+  core:
+    name: Core, harness, memory, UI screenshots (JVM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Playwright for the game kit test
+        working-directory: tools
+        run: npm ci && npx playwright install --with-deps chromium
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests
+        run: |
+          set -o pipefail
+          ./gradlew -Psenfo.skipAndroid=true :core:test :desktop:test --continue 2>&1 | tee build-log.txt
+        env:
+          SENFO_PROXY_URL: ${{ github.event.inputs.golden_proxy }}
+      - name: Report compile errors
+        if: failure()
+        run: |
+          grep -E '^e: file://' build-log.txt | sed -E 's#^e: file://([^:]+):([0-9]+):([0-9]+) (.*)#::error file=\1,line=\2,col=\3::\4#' | sed "s#$GITHUB_WORKSPACE/##" | head -50 || true
+          grep -E 'FAILED|AssertionFailedError' build-log.txt | head -30 | sed 's/^/::error::/' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-reports
+          path: |
+            core/build/reports/tests
+            desktop/build/reports/tests
+            docs/screenshots
+            docs/bench
+            core/build/golden-report.txt
+          if-no-files-found: ignore
+
+  android:
+    name: Android app (assemble + unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      # Keep one debug key across runs, so a new test APK installs over the last one without losing data.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: senfo-debug-keystore-v1
+      - name: Build
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace 2>&1 | tee build-log.txt
+      - name: Report compile errors
+        if: failure()
+        run: |
+          grep -E '^e: file://' build-log.txt | sed -E 's#^e: file://([^:]+):([0-9]+):([0-9]+) (.*)#::error file=\1,line=\2,col=\3::\4#' | sed "s#$GITHUB_WORKSPACE/##" | head -50 || true
+          grep -E '^(ERROR|error):|What went wrong' -A14 build-log.txt | grep -v '^\s*at ' | head -60 | sed 's/^/::error::/' || true
+      - name: Release build (R8 shrunk APK + Play bundle)
+        env:
+          KEYSTORE_B64: ${{ secrets.SENFO_KEYSTORE_B64 }}
+          SENFO_KEYSTORE_PASSWORD: ${{ secrets.SENFO_KEYSTORE_PASSWORD }}
+          SENFO_KEY_ALIAS: ${{ secrets.SENFO_KEY_ALIAS }}
+          SENFO_KEY_PASSWORD: ${{ secrets.SENFO_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/senfo.jks"; export SENFO_KEYSTORE_FILE="$RUNNER_TEMP/senfo.jks"; fi
+          ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace 2>&1 | tee -a build-log.txt
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: senfo-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: senfo-release
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/mapping/release/mapping.txt
+
+  release-smoke:
+    name: Release APK starts on an emulator (R8 smoke test)
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: senfo-release, path: release }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r $(ls release/apk/release/*.apk | head -1)
+            adb logcat -c
+            adb shell am start -W -n app.senfo.imagine/app.senfo.android.MainActivity
+            sleep 20
+            adb shell pidof app.senfo.imagine || (adb logcat -d | grep -A30 "FATAL EXCEPTION" ; exit 1)
+            adb logcat -d | grep -A30 "FATAL EXCEPTION" && exit 1 || true
+            adb exec-out screencap -p > release-start.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-smoke-screenshot
+          path: release-start.png
+          if-no-files-found: ignore
+
+
+  test-build:
+    name: Test APK as a private draft release
+    # Only after the release APK started cleanly on the emulator. A draft release is visible only to people
+    # with push access, so the APK is not public even though the repository is.
+    needs: release-smoke
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: senfo-release, path: release }
+      - name: Replace the draft
+        run: |
+          apk="senfo-imagine-${GITHUB_SHA::7}.apk"
+          cp "$(ls release/apk/release/*.apk | head -1)" "$apk"
+          for id in $(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft and .name == "Senfo test build") | .id'); do
+            gh api -X DELETE "repos/$GH_REPO/releases/$id"
+          done
+          gh release create "test-${GITHUB_SHA::7}" "$apk" --draft --target "$GITHUB_SHA" --title "Senfo test build" \
+            --notes "Release build from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}, shrunk with R8 and started on an emulator in CI. Signed with the debug key unless the SENFO_KEYSTORE secrets are set. No API keys inside: add yours in Settings → AI models."

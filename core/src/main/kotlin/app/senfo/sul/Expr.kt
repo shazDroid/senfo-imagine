@@ -127,6 +127,7 @@ class ExprParser private constructor(src: String) {
     private var p = 0
 
     companion object {
+        const val MAX_DEPTH = 150
         fun parse(src: String): Expr {
             val ps = ExprParser(src)
             val e = ps.expr()
@@ -150,7 +151,16 @@ class ExprParser private constructor(src: String) {
         return take()
     }
 
-    private fun expr(): Expr {
+    private var depth = 0
+    /** Real apps nest a few levels; thousands means a broken or hostile spec. Fail as a syntax error, not a stack overflow. */
+    private inline fun <R> nested(block: () -> R): R {
+        if (++depth > MAX_DEPTH) { depth = 0; throw SulSyntaxError("nested too deeply (over $MAX_DEPTH levels)", peek().pos) }
+        try { return block() } finally { depth-- }
+    }
+
+    private fun expr(): Expr = nested { expr0() }
+
+    private fun expr0(): Expr {
         // lambda: ident => body   or (a, b) => body
         if (peek().t == T.IDENT && peek(1).t == T.ARROW) {
             val name = take().text; take(); return Expr.LambdaExpr(listOf(name), expr())
@@ -181,6 +191,7 @@ class ExprParser private constructor(src: String) {
 
     private fun binary(min: Int): Expr {
         var left = unary()
+        var chain = 0
         while (true) {
             val t = peek()
             val op = when {
@@ -191,13 +202,16 @@ class ExprParser private constructor(src: String) {
             } ?: break
             val pr = prec[op]!!
             if (pr <= min) break
+            if (++chain > MAX_DEPTH) throw SulSyntaxError("expression too long (over $MAX_DEPTH operators in a row)", t.pos)
             take()
             left = Expr.Binary(op, left, binary(pr))
         }
         return left
     }
 
-    private fun unary(): Expr {
+    private fun unary(): Expr = nested { unary0() }
+
+    private fun unary0(): Expr {
         val t = peek()
         if (t.t == T.OP && (t.text == "!" || t.text == "-")) { take(); return Expr.Unary(t.text, unary()) }
         if (t.t == T.IDENT && t.text == "not") { take(); return Expr.Unary("!", unary()) }

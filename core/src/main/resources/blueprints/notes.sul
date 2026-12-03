@@ -1,0 +1,5 @@
+# match: notes, note, journal, diary, write down, memo
+app "Notes" icon="🗒️" color=#FFC145
+data notes = store("notes")
+state draft = ""
+root = Column(Hero(plural(len(notes), "note"), sub="Your thoughts, kept safe on this phone", icon="🗒️"), Card(Input("", bind=draft, type="multiline", hint="Write something…"), Button("Save note", on=if(trim(draft) != "", [save("notes", {text: draft, date: today()}), set(draft, ""), toast("Saved")]))), List(reverse(notes), item=Card(Text(it.text), Text(it.date, style="caption")), empty="No notes yet"), gap=14)
